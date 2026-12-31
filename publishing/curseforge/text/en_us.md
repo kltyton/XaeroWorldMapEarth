@@ -80,7 +80,7 @@ Earth uses Xaero's existing waypoints, world and dimension selection, and cave l
 
 ## Installation
 
-Install the file for your Minecraft version and loader on the client. Install [Xaero's World Map](https://www.curseforge.com/minecraft/mc-mods/xaeros-world-map) and [XaeroLib](https://www.curseforge.com/minecraft/mc-mods/xaerolib), plus [Fabric API](https://www.curseforge.com/minecraft/mc-mods/fabric-api) for Fabric. Version 0.1.4+hotfix bundles KltytonUI 1.3.2.1 and its NeonJS runtime.
+Install the file for your Minecraft version and loader on the client. Install [Xaero's World Map](https://www.curseforge.com/minecraft/mc-mods/xaeros-world-map) and [XaeroLib](https://www.curseforge.com/minecraft/mc-mods/xaerolib), plus [Fabric API](https://www.curseforge.com/minecraft/mc-mods/fabric-api) for Fabric. Version 0.1.5 bundles KltytonUI 1.3.2.4 and its NeonJS runtime.
 
 | Minecraft | Loaders | Java |
 | --- | --- | --- |
@@ -89,14 +89,14 @@ Install the file for your Minecraft version and loader on the client. Install [X
 | 26.1.2 | NeoForge, Fabric | 25 |
 | 26.2 | NeoForge, Fabric | 25 |
 
+Forge 1.18.2 and 1.19.2 are available in the older 0.1.4+hotfix release.
+
 ## Similar projects
 
 - [Map 3D usseewa](https://www.mcmod.cn/class/30475.html)
 - [x3d 地图](https://www.mcmod.cn/class/27555.html)
 
 I only learned about these projects from friends who helped test Earth. I developed Earth independently, without copying or using those projects as references.
-
-Forge 1.18.2 and 1.19.2 are available in the older 0.1.4+hotfix release.
 
 ## Author and links
 

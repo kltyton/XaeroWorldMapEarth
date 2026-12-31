@@ -54,7 +54,7 @@
 
 **可选联动：** Xaero's Minimap，用于地图中的实体模型显示。实体筛选与服务器权限沿用原小地图设置。
 
-发行包已内置匹配的 KltytonUI 1.2.9 与 Rhino。等轴视角的详细方块模型默认限制在可配置的 512 格半径内，远处已有地图地形继续显示。
+0.1.5 发行包已内置 KltytonUI 1.3.2.4 和 NeonJS 运行时。
 
 | Minecraft | 加载器 | Java |
 | --- | --- | --- |
@@ -67,6 +67,6 @@ Forge 1.18.2 和 1.19.2 的最终版本为 0.1.4+hotfix。
 
 ## 作者与链接
 
-由 kltyton 开发。项目代码采用 MIT 许可；基于 ApricityUI 的 KltytonUI 采用 LGPL-2.1，Rhino 采用 MPL-2.0。
+由 kltyton 开发。项目代码采用 MIT 许可。基于 ApricityUI 的 KltytonUI 采用 LGPL-2.1，其他组件的许可见第三方声明。
 
 [源码](https://github.com/kltyton/XaeroWorldMapEarth) · [问题反馈](https://github.com/kltyton/XaeroWorldMapEarth/issues) · [第三方声明](https://github.com/kltyton/XaeroWorldMapEarth/blob/main/licenses/NOTICE.md)
