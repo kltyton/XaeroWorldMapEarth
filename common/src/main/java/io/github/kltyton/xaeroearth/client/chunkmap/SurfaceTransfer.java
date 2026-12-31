@@ -31,7 +31,7 @@ abstract class SurfaceTransfer<T> implements AutoCloseable {
             colorRow = heightRow = 0;
         }
         int rowBytes = Math.multiplyExact(pending.width(), 4);
-        int available = Math.max(1, (visible == null ? 2 * UPLOAD_BYTES : UPLOAD_BYTES) / rowBytes);
+        int available = Math.max(1, (visible == null || pending.step() != visible.step() ? 2 * UPLOAD_BYTES : UPLOAD_BYTES) / rowBytes);
         int colors = Math.min(available, pending.depth() - colorRow);
         if (colors > 0) {
             var data = buffer(colors * rowBytes);

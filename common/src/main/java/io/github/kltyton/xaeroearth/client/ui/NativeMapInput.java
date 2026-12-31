@@ -38,6 +38,7 @@ public final class NativeMapInput {
     private static double streetYaw, streetAngle = Math.PI / 2;
     private static double streetY = Double.NaN;
     private static double streetX, streetZ;
+    private static double distanceScale = 1.0;
     private static boolean rememberStreetOrigin, streetCameraWasAttached;
     private static boolean rotating;
     private static int rotatingButton = -1;
@@ -54,7 +55,7 @@ public final class NativeMapInput {
             var matrix = camera.viewProjectionMatrix();
             double xx = matrix.m00(), xz = matrix.m20(), yx = matrix.m01(), yz = matrix.m21();
             double determinant = xx * yz - xz * yx;
-            if (!Double.isFinite(determinant) || Math.abs(determinant) < 1e-12) return null;
+            if (!Double.isFinite(determinant) || Math.abs(determinant) < 1e-24) return null;
             double horizontal = 2.0 / (camera.width() * determinant), vertical = -2.0 / (camera.height() * determinant);
             return new PlanarPan(camera, mouseX, mouseY, yz * horizontal, -xz * vertical,
                     -yx * horizontal, xx * vertical);
@@ -72,6 +73,7 @@ public final class NativeMapInput {
         var view = view();
         if (view != currentView) {
             flushOrientation();
+            distanceScale = 1;
             restoreStreetOrigin(map);
             pressed.clear(); rotating = false;
             drag = releasedDrag = null; panHeight = Double.NaN;
@@ -208,7 +210,7 @@ public final class NativeMapInput {
         access.earth$resetCameraPosition(false);
         access.earth$cameraDestination(null);
         access.earth$cameraAnimationX(null); access.earth$cameraAnimationZ(null);
-        double step = 1.5;
+        double step = Math.max(1.5, Math.abs(streetY - 64) * 0.015);
         double c = Math.cos(yaw()), s = Math.sin(yaw());
         access.earth$cameraX(access.earth$cameraX() + (right * c + forward * s) * step);
         access.earth$cameraZ(access.earth$cameraZ() + (right * s - forward * c) * step);
@@ -327,14 +329,32 @@ public final class NativeMapInput {
         return saved == EarthPreferences.View.STREET ? EarthPreferences.View.ISOMETRIC : saved;
     }
 
+    // Continue the ordinary wheel gesture below Xaero's minimum without changing its saved zoom.
+    public static boolean zoomOverview(GuiMap map, double amount) {
+        if (currentMap != map || !EarthClient.themed(map) || !Double.isFinite(amount) || amount == 0) return false;
+        double target = GuiMapAccess.earth$destinationScale();
+        if (distanceScale >= 1 && (amount > 0 || target > 0.06250001)) return false;
+        double factor = Math.pow(1.2, Mth.clamp(amount, -10.0, 10.0));
+        if (currentView == EarthPreferences.View.STREET && Double.isFinite(streetY)) {
+            streetY = Mth.clamp(64 + Math.max(16, streetY - 64) / factor, 66, 100_000_000);
+        }
+        double gui = Minecraft.getInstance().getWindow().getGuiScale();
+        double limit = Math.max(map.width, map.height) * gui / (200_000_000 * Math.max(0.001, target));
+        distanceScale = Mth.clamp(distanceScale * factor, limit, 1);
+        if (distanceScale > 0.999999) distanceScale = 1;
+        return true;
+    }
+
     public static double worldMapScale(GuiMap map) {
-        return ((GuiMapAccess) map).earth$scale() / Minecraft.getInstance().getWindow().getGuiScale();
+        return ((GuiMapAccess) map).earth$scale() * (map == currentMap ? distanceScale : 1)
+                / Minecraft.getInstance().getWindow().getGuiScale();
     }
 
     public static void reset() {
         rotating = false;
         flushOrientation(true);
         lastIsometricPress = 0;
+        distanceScale = 1;
         if (currentMap != null) restoreStreetOrigin(currentMap);
         currentMap = null; currentView = null; pressed.clear(); rotating = false; rotatingButton = -1;
         streetSelected = false;

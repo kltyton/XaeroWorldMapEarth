@@ -1,0 +1,21 @@
+#version 430 core
+layout(local_size_x = 64) in;
+layout(std430, binding = 0) readonly buffer Bounds { vec4 boxes[]; };
+layout(std430, binding = 1) writeonly buffer Commands { uvec4 commands[]; };
+uniform mat4 Clip;
+uniform vec3 Origin;
+uniform vec2 Height;
+uniform int GroupVertices;
+uniform int Vertices;
+void main() {
+    uint group = gl_GlobalInvocationID.x;
+    int first = int(group) * GroupVertices;
+    if (first >= Vertices) return;
+    vec4 box = boxes[group];
+    vec3 center = Origin + vec3(box.x + box.z, Height.x + Height.y, box.y + box.w) * 0.5;
+    vec3 radius = vec3(box.z - box.x, Height.y - Height.x, box.w - box.y) * 0.5;
+    vec4 clip = Clip * vec4(center, 1.0);
+    vec4 reach = abs(Clip[0]) * radius.x + abs(Clip[1]) * radius.y + abs(Clip[2]) * radius.z;
+    bool visible = all(lessThanEqual(abs(clip.xyz), vec3(clip.w + reach.w + 0.0001) + reach.xyz));
+    commands[group] = uvec4(visible ? min(GroupVertices, Vertices - first) : 0, 1, first, 0);
+}

@@ -2,10 +2,10 @@ package io.github.kltyton.xaeroearth.client;
 
 import io.github.kltyton.xaeroearth.client.bridge.XaeroMapBridge;
 import io.github.kltyton.xaeroearth.client.bridge.CaveModelCeiling;
-import io.github.kltyton.xaeroearth.client.bridge.WorldSavePrefetch;
 import io.github.kltyton.xaeroearth.client.integration.waystones.WaystonesOverlay;
 import io.github.kltyton.xaeroearth.client.integration.ftb.FtbClaimsOverlay;
 import io.github.kltyton.xaeroearth.client.integration.create.CreateStructures;
+import io.github.kltyton.xaeroearth.client.ui.EarthControlHost;
 import io.github.kltyton.xaeroearth.client.ui.NativeMapSkin;
 import io.github.kltyton.xaeroearth.client.ui.NativeMapInput;
 import io.github.kltyton.xaeroearth.client.ui.NativeMapTerrain;
@@ -23,7 +23,6 @@ import xaero.map.gui.GuiMap;
 
 abstract class EarthClientState {
     protected static XaeroMapBridge bridge;
-    private static final WorldSavePrefetch worldSavePrefetch = new WorldSavePrefetch();
     private static final CaveModelCeiling caveModelCeiling = new CaveModelCeiling();
     private record ServerChunkChange(ServerLevel level, int x, int z) { }
     private static final java.util.Set<ServerChunkChange> integratedChanges =
@@ -75,7 +74,6 @@ abstract class EarthClientState {
         Minecraft minecraft = Minecraft.getInstance();
         PlayerNavigation.tick(ClientScreen.screen(minecraft) != null);
         if (level != minecraft.level) {
-            worldSavePrefetch.reset();
             WaystonesOverlay.reset();
             FtbClaimsOverlay.reset();
             CreateStructures.reset();
@@ -88,8 +86,6 @@ abstract class EarthClientState {
             if (bridge != null) { bridge.close(); bridge = null; }
         }
         if (!EarthPreferences.ENABLED.get() || !EarthPreferences.MINIMAP_3D.get()) NativeMinimapTerrain.close();
-        if (EarthPreferences.ENABLED.get()) worldSavePrefetch.tick(minecraft);
-        else worldSavePrefetch.reset();
         if (EarthPreferences.ENABLED.get()) WaystonesOverlay.tick(minecraft);
         else WaystonesOverlay.reset();
         if (EarthPreferences.ENABLED.get()) FtbClaimsOverlay.tick(minecraft);
@@ -129,6 +125,7 @@ abstract class EarthClientState {
                 NativeMapTerrain.prewarm(resources);
             }
             if (models != null && minecraft.player != null && currentModelContext) {
+                if (!(ClientScreen.screen(minecraft) instanceof GuiMap)) models.setMapFootprint(null);
                 if (ClientScreen.screen(minecraft) instanceof GuiMap activeMap) io.github.kltyton.xaeroearth.client.ui.NativeMapInput.tick(activeMap);
                 double x = minecraft.player.getX(), z = minecraft.player.getZ();
                 double radius = 0, pixelsPerBlock = 1;
@@ -136,19 +133,26 @@ abstract class EarthClientState {
                 if (ClientScreen.screen(minecraft) instanceof GuiMap map && map.getMapProcessor() == processor) {
                     var access = (io.github.kltyton.xaeroearth.client.mixin.GuiMapAccess) map;
                     x = access.earth$cameraX(); z = access.earth$cameraZ();
-                    pixelsPerBlock = access.earth$scale() / minecraft.getWindow().getGuiScale();
-                    radius = Math.hypot(minecraft.getWindow().getWidth(), minecraft.getWindow().getHeight()) / (2 * access.earth$scale());
+                    pixelsPerBlock = NativeMapInput.worldMapScale(map);
+                    radius = Math.hypot(minecraft.getWindow().getWidth(), minecraft.getWindow().getHeight()) / (2 * pixelsPerBlock * minecraft.getWindow().getGuiScale());
                     if (NativeMapInput.view() != EarthPreferences.View.STREET)
                         radius /= Math.max(0.05, Math.cos(io.github.kltyton.xaeroearth.client.ui.NativeMapInput.angle()));
                 } else if (EarthPreferences.MINIMAP_3D.get()) {
                     radius = NativeMinimapTerrain.detailRadius();
                 }
-                models.tick(x, z, TerrainDetail.radius(pixelsPerBlock, radius), ceiling,
+                boolean flatMap = ClientScreen.screen(minecraft) instanceof GuiMap
+                        && NativeMapInput.view() != EarthPreferences.View.STREET
+                        && processor.getCurrentCaveLayer() == Integer.MAX_VALUE;
+                double modelRadius = flatMap
+                        ? TerrainDetail.mapRadius(pixelsPerBlock, radius, minecraft.getWindow().getGuiScale())
+                        : TerrainDetail.radius(pixelsPerBlock, radius);
+                models.tick(x, z, modelRadius, ceiling,
                         ClientScreen.screen(minecraft) instanceof GuiMap || EarthPreferences.MINIMAP_3D.get());
             }
         }
         if (!themedScreen(ClientScreen.screen(minecraft))) NativeMapSkin.suspend();
         if (!(ClientScreen.screen(minecraft) instanceof GuiMap map)) {
+            if (bridge != null) bridge.pauseOverview();
             themedMap = null; NativeMapTerrain.suspend();
         } else {
             for (var child : map.children()) if (child instanceof Button button
@@ -160,6 +164,7 @@ abstract class EarthClientState {
 
     protected static boolean themedScreen(Screen screen) {
         if (!EarthPreferences.ENABLED.get()) return false;
+        if (screen instanceof EarthControlHost host) return !host.earth$buttons().isEmpty();
         if (themedScreens.contains(screen)) return true;
         if (!(screen instanceof xaero.lib.client.gui.GuiSettings)) return false;
         String owner = screen.getClass().getPackageName();

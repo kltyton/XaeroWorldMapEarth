@@ -18,6 +18,7 @@ import io.github.kltyton.xaeroearth.client.integration.create.ContraptionBlockRe
 import io.github.kltyton.xaeroearth.client.integration.xaeroplus.DrapedDrawings;
 import io.github.kltyton.xaeroearth.client.render.shaderpack.MapPackDraws;
 import java.nio.ByteBuffer;
+import java.util.BitSet;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -30,17 +31,29 @@ import org.joml.Matrix4f;
 public final class NativeTerrainScene extends TerrainPlatform implements AutoCloseable {
     public record Surface(long x, long z, int width, int depth, int step, byte[] rgba,
                           int patchCount, int outlineCount, int joinCount, byte[] boundary, int floor, long revision,
-                          float[][] packedHeights) {
+                          float[][] packedHeights, SurfaceClusters clusters, BitSet predicted) {
         private static final int PACKED_PAGE = 1 << 16;
         public Surface(long x, long z, int width, int depth, int step, byte[] rgba, int[] heights,
                        int[] patches, int[] outline, int[] joins, byte[] boundary, int floor, long revision) {
-            this(x, z, width, depth, step, rgba, heights, new byte[0], patches, outline, joins, boundary, floor, revision);
+            this(x, z, width, depth, step, rgba, heights, new byte[0], patches, outline, joins, boundary, floor, revision, new BitSet());
         }
 
         public Surface(long x, long z, int width, int depth, int step, byte[] rgba, int[] heights, byte[] blockLight,
                        int[] patches, int[] outline, int[] joins, byte[] boundary, int floor, long revision) {
+            this(x, z, width, depth, step, rgba, heights, blockLight, patches, outline, joins, boundary, floor, revision, new BitSet());
+        }
+
+        public Surface(long x, long z, int width, int depth, int step, byte[] rgba, int[] heights, byte[] blockLight,
+                       int[] patches, int[] outline, int[] joins, byte[] boundary, int floor, long revision, BitSet predicted) {
             this(x, z, width, depth, step, rgba, patches.length, outline.length, joins.length, boundary, floor, revision,
-                    packHeights(width, depth, heights, blockLight, patches, outline, joins, boundary));
+                    packHeights(width, depth, heights, blockLight, patches, outline, joins, boundary),
+                    new SurfaceClusters(width, step, floor, heights, patches, outline, joins), predicted);
+        }
+
+        public boolean isPrediction(double wx, double wz) {
+            if (predicted.isEmpty()) return false;
+            int col = (int) Math.floor((wx - x) / step), row = (int) Math.floor((wz - z) / step);
+            return col >= 0 && row >= 0 && col < width && row < depth && predicted.get(row * width + col);
         }
 
         public int boundaryRow() { return depth + (patchCount + outlineCount + joinCount + width - 1) / width; }
@@ -100,7 +113,9 @@ public final class NativeTerrainScene extends TerrainPlatform implements AutoClo
     private static final long RETIRE_BUDGET_NS = 1_000_000L;
     private static final long PENDING_VISIBILITY_GRACE_NS = 250_000_000L;
     private static final long PROJECTION_SETTLE_NS = 120_000_000L;
-    private static final int COVERAGE_SIZE = 200;
+    // One coverage texel per chunk plus room to move the camera without a full texture clear.
+    private static final int COVERAGE_SIZE = TerrainWindow.MAX_RADIUS / 8 + 16;
+    private static final long MESH_BUDGET = 2048L << 20;
     private static final int DECODING_THREADS = net.minecraft.util.Mth.clamp(
             Runtime.getRuntime().availableProcessors() / 2, 2, 12);
     private static final int MAX_PENDING_DECODES = Math.max(24, DECODING_THREADS * 3);
@@ -112,6 +127,7 @@ public final class NativeTerrainScene extends TerrainPlatform implements AutoClo
     private final LinkedHashMap<String, Entry> entries = new LinkedHashMap<>(128, 0.75f, true);
     private long residentBytes;
     private GeometryMode geometryMode = GeometryMode.NORMAL;
+    private final ArrayDeque<Entry> retired = new ArrayDeque<>();
     private MapCamera projectionCamera;
     private int projectionWidth, projectionHeight;
     private long projectionChanged;
@@ -174,7 +190,9 @@ public final class NativeTerrainScene extends TerrainPlatform implements AutoClo
         var frustum = new FrustumIntersection(camera.viewportProjectionMatrix().mul(view));
         var wanted = new ArrayList<VisibleTile>();
         var requestedKeys = new HashSet<String>();
-        double detailRadius = TerrainDetail.radius(camera.pixelsPerBlock(), Double.POSITIVE_INFINITY);
+        double detailRadius = underground || surface == null
+                ? TerrainDetail.radius(camera.pixelsPerBlock(), Double.POSITIVE_INFINITY)
+                : TerrainDetail.drawRadius(camera, Minecraft.getInstance().getWindow().getGuiScale());
         double provisionalRadius = TerrainDetail.provisionalRadius(camera.pixelsPerBlock(), Double.POSITIVE_INFINITY);
         if (source != null) for (var mapped : masks.entrySet()) {
             var tile = mapped.getKey();
@@ -275,6 +293,7 @@ public final class NativeTerrainScene extends TerrainPlatform implements AutoClo
             }
             // Keep already-running decodes briefly so small pans can reuse their result.
             // An offscreen job still in the executor queue should not take a visible slot.
+            residentBytes -= entry.gpuBytes();
             entry.release();
             obsolete.remove();
         }
@@ -285,6 +304,9 @@ public final class NativeTerrainScene extends TerrainPlatform implements AutoClo
         var readyEvictable = new HashSet<String>();
         var staticEvictable = new HashSet<String>();
         boolean classifyProjection = supportsProjectionImages();
+        // The list is ordered nearest first. Under memory pressure keep drawing existing
+        // images and meshes, but do not decode an unbounded tail of new distant geometry.
+        long workingBytes = 0;
         for (var requested : wanted) {
             var tile = requested.tile();
             String key = requested.key();
@@ -309,6 +331,7 @@ public final class NativeTerrainScene extends TerrainPlatform implements AutoClo
                     && !coverageMasks.containsKey(tile) && (alreadyLoaded == null || alreadyLoaded.gpu == null)) continue;
             if (imageState == ProjectionPreflight.State.READY) {
                 if (alreadyLoaded != null && alreadyLoaded.work != null) {
+                    residentBytes -= alreadyLoaded.gpuBytes();
                     alreadyLoaded.release();
                     entries.remove(key);
                     pending--;
@@ -337,8 +360,9 @@ public final class NativeTerrainScene extends TerrainPlatform implements AutoClo
                 }
                 continue;
             }
+            boolean admit = workingBytes < MESH_BUDGET;
             Entry entry = alreadyLoaded;
-            if (entry != null && entry.gpu == null && entry.work == null && !entry.failed && pending < MAX_PENDING_DECODES) {
+            if (admit && entry != null && entry.gpu == null && entry.work == null && !entry.failed && pending < MAX_PENDING_DECODES) {
                 if (entry.live != null) {
                     scheduleGeometryInto(entry, source, tile, key, classifyProjection, mode, now);
                     pending++;
@@ -347,14 +371,16 @@ public final class NativeTerrainScene extends TerrainPlatform implements AutoClo
                     entry = null;
                 }
             }
-            if (entry == null && pending < MAX_PENDING_DECODES) {
+            if (admit && entry == null && pending < MAX_PENDING_DECODES) {
                 entry = scheduleGeometry(source, tile, key, classifyProjection, mode, now); pending++;
             }
             if (entry != null && !entry.failed && entry.gpu == null && entry.work != null && entry.work.isDone() && uploaded < UPLOAD_BUDGET
                     && (uploadDeadline == 0 || System.nanoTime() < uploadDeadline)) {
                 if (uploadDeadline == 0) uploadDeadline = System.nanoTime() + UPLOAD_BUDGET_NS;
                 uploaded += uploadReady(entry, key, tile, Math.min(UPLOAD_BATCH, UPLOAD_BUDGET - uploaded), uploadDeadline);
+                if (entry.work == null) pending--;
             }
+            if (entry != null) workingBytes += entry.gpuBytes();
             String displayedKey = displayedKeys.get(tile);
             Entry displayed = displayedKey == null ? null : entries.get(displayedKey);
             int availableMask = 0;
@@ -373,7 +399,9 @@ public final class NativeTerrainScene extends TerrainPlatform implements AutoClo
                         && uploaded < UPLOAD_BUDGET && (uploadDeadline == 0 || System.nanoTime() < uploadDeadline)) {
                     if (uploadDeadline == 0) uploadDeadline = System.nanoTime() + UPLOAD_BUDGET_NS;
                     uploaded += uploadReady(layer, layerKey, tile, Math.min(UPLOAD_BATCH, UPLOAD_BUDGET - uploaded), uploadDeadline);
+                    if (layer.work == null) pending--;
                 }
+                if (layer != null) workingBytes += layer.gpuBytes();
                 if (layer != null && layer.gpu != null) {
                     requestedKeys.add(layerKey);
                     int mask = layerMask & layer.mask;
@@ -453,6 +481,7 @@ public final class NativeTerrainScene extends TerrainPlatform implements AutoClo
         frameContraptionBlocks = structures.blocks();
         frameCamera = camera; frameTarget = target; frameDraws = List.copyOf(draws);
         boolean preserveBackground = restoreBackground.getAsBoolean();
+        surfaceRenderer.packLighting = mode == GeometryMode.SHADER && !underground;
         boolean surfaceDrawn = drawSurface(camera, surface, target, brightness, underground, preserveBackground,
                 () -> updateCoverage(camera, geometries), () -> coverageX, () -> coverageZ);
         var displayed = visibleSurface();
@@ -606,8 +635,8 @@ public final class NativeTerrainScene extends TerrainPlatform implements AutoClo
         try {
             var layers = entry.work.join();
             if (layers == null) {
+                entry.work = null;
                 if (!entry.hasDrawable()) entries.remove(key);
-                else entry.work = null;
                 return 0;
             }
             boolean keepExistingLive = entry.live != null;
@@ -652,6 +681,13 @@ public final class NativeTerrainScene extends TerrainPlatform implements AutoClo
     }
 
     private void discardOtherGeometryMode(GeometryMode mode) {
+        long stop = System.nanoTime() + RETIRE_BUDGET_NS;
+        for (int i = 0; i < RETIRE_BATCH && !retired.isEmpty(); i++) {
+            var old = retired.removeFirst();
+            residentBytes -= old.gpuBytes();
+            old.release();
+            if (System.nanoTime() >= stop) break;
+        }
         if (geometryMode == mode) return;
         geometryMode = mode;
         var iterator = entries.values().iterator();
@@ -659,8 +695,13 @@ public final class NativeTerrainScene extends TerrainPlatform implements AutoClo
             Entry entry = iterator.next();
             if (entry.mode == mode || entry.gpu != null && (mode == GeometryMode.NORMAL
                     || mode == GeometryMode.PROJECTED && entry.live == null && !entry.animated)) continue;
-            if (entry.hasDrawable()) residentBytes -= entry.gpuBytes();
-            entry.release();
+            // A pack switch invalidates the material split, not every buffer at once.
+            // Abandon decodes now and retire GPU buffers within subsequent frame budgets.
+            if (entry.hasDrawable() && entry.work == null) retired.addLast(entry);
+            else {
+                residentBytes -= entry.gpuBytes();
+                entry.release();
+            }
             iterator.remove();
         }
     }
@@ -763,7 +804,8 @@ public final class NativeTerrainScene extends TerrainPlatform implements AutoClo
         if (coverage == null) coverage = createCoverage(COVERAGE_SIZE);
         int x=Math.floorDiv((int)Math.floor(camera.x()),16)-COVERAGE_SIZE/2;
         int z=Math.floorDiv((int)Math.floor(camera.z()),16)-COVERAGE_SIZE/2;
-        boolean moved = coverageX != x || coverageZ != z;
+        boolean moved = Math.abs((long) coverageX - x) > 4 || Math.abs((long) coverageZ - z) > 4;
+        if (!moved) { x = coverageX; z = coverageZ; }
         if (!moved && coverageMasks.size() == drawn.size()) {
             boolean same = true;
             for (Placed placed : drawn) {
@@ -833,7 +875,7 @@ public final class NativeTerrainScene extends TerrainPlatform implements AutoClo
             retired++;
         }
         // Only reclaim in-view pictured static VBOs under genuine extreme VRAM pressure.
-        long emergencyCeiling = Math.max(offscreenLimit * 4L, 2048L << 20);
+        long emergencyCeiling = Math.max(offscreenLimit * 4L, MESH_BUDGET);
         if (cacheView && !readyEvictable.isEmpty() && residentBytes > emergencyCeiling) {
             for (String key : readyEvictable) {
                 if (residentBytes <= emergencyCeiling || retired >= RETIRE_BATCH
@@ -871,6 +913,8 @@ public final class NativeTerrainScene extends TerrainPlatform implements AutoClo
         projectionCamera = null;
         resetProjectedTerrain();
         surfaceRenderer.reset();
+        retired.forEach(Entry::release);
+        retired.clear();
         entries.values().forEach(Entry::release);
         entries.clear();
         displayedKeys.clear();
@@ -885,6 +929,8 @@ public final class NativeTerrainScene extends TerrainPlatform implements AutoClo
     public Statistics statistics() { return statistics; }
     public Surface visibleSurface() { return surfaceRenderer.surface(); }
     public long coverageRevision() { return coverageRevision; }
+
+    boolean hasDetailCoverage() { return !coverageMasks.isEmpty(); }
 
     public boolean hasDetailAt(int x, int z) {
         var tile = new ChunkTiles.Tile(Math.floorDiv(x, 32), Math.floorDiv(z, 32));

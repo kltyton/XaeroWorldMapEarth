@@ -15,7 +15,7 @@ import java.util.IdentityHashMap;
 import java.util.WeakHashMap;
 import java.util.Arrays;
 import java.util.ArrayList;
-import java.util.ArrayDeque;
+import java.util.PriorityQueue;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
@@ -185,7 +185,14 @@ final class NativeChunkSource implements AutoCloseable {
     }
     private volatile ChunkCache cache = new ChunkCache();
     private final AtomicBoolean closed = new AtomicBoolean();
-    private final ArrayDeque<LiveCopy> liveCopies = new ArrayDeque<>();
+    private int copyX, copyZ;
+    private final PriorityQueue<LiveCopy> liveCopies = new PriorityQueue<>(
+            (a, b) -> Double.compare(copyDistance(a), copyDistance(b)));
+
+    private double copyDistance(LiveCopy copy) {
+        double dx = copy.x() - (double) copyX, dz = copy.z() - (double) copyZ;
+        return dx * dx + dz * dz;
+    }
 
     private record LiveCopy(int x, int z, int floor, int ceiling, CompletableFuture<ChunkCopy> result) { }
 
@@ -197,22 +204,23 @@ final class NativeChunkSource implements AutoCloseable {
     }
 
     /** Bounds client-thread snapshot work while leaving server and disk reads asynchronous. */
-    void pumpLiveCopies(double focusX, double focusZ) {
+    void pumpLiveCopies(double focusX, double focusZ) { pumpLiveCopies(focusX, focusZ, false); }
+
+    void pumpLiveCopies(double focusX, double focusZ, boolean frame) {
         if (!Minecraft.getInstance().isSameThread()) throw new IllegalStateException("Chunk copies must use the client thread");
-        long deadline = System.nanoTime() + LIVE_COPY_BUDGET_NANOS;
+        if (liveCopies.isEmpty()) return;
+        long deadline = System.nanoTime() + (frame ? LIVE_COPY_BUDGET_NANOS / 4 : LIVE_COPY_BUDGET_NANOS);
+        int x = (int) Math.floor(focusX / 16), z = (int) Math.floor(focusZ / 16);
+        if (x != copyX || z != copyZ) {
+            var requests = new ArrayList<>(liveCopies);
+            liveCopies.clear();
+            copyX = x; copyZ = z;
+            liveCopies.addAll(requests);
+        }
         int processed = 0;
         while (processed < MAX_LIVE_COPIES_PER_TICK && !liveCopies.isEmpty()) {
             if (processed > 0 && System.nanoTime() >= deadline) break;
-            LiveCopy nearestCopy = liveCopies.getFirst();
-            double nearest = Double.POSITIVE_INFINITY;
-            for (var candidate : liveCopies) {
-                double dx = candidate.x() * 16.0 + 8 - focusX;
-                double dz = candidate.z() * 16.0 + 8 - focusZ;
-                double distance = dx * dx + dz * dz;
-                if (distance < nearest) { nearest = distance; nearestCopy = candidate; }
-            }
-            var request = nearestCopy;
-            liveCopies.remove(request);
+            var request = liveCopies.remove();
             if (request.result().isDone()) continue;
             try {
                 ChunkCopy live = storage.loaded(request.x(), request.z(), request.floor(), request.ceiling());
@@ -233,17 +241,17 @@ final class NativeChunkSource implements AutoCloseable {
     private CompletableFuture<ChunkCopy> queueLiveCopy(int x, int z, int floor, int ceiling) {
         if (!Minecraft.getInstance().isSameThread()) throw new IllegalStateException("Chunk copies must use the client thread");
         var result = new CompletableFuture<ChunkCopy>();
-        liveCopies.addLast(new LiveCopy(x, z, floor, ceiling, result));
+        liveCopies.add(new LiveCopy(x, z, floor, ceiling, result));
         return result;
     }
 
     void discardLiveCopies() {
-        while (!liveCopies.isEmpty()) liveCopies.removeFirst().result().cancel(false);
+        while (!liveCopies.isEmpty()) liveCopies.remove().result().cancel(false);
     }
 
     /** Retain the full halo of every currently scheduled tile while abandoning old map areas. */
     void discardLiveCopiesOutside(double focusX, double focusZ, double radius) {
-        double limit = radius + 96;
+        double limit = radius + 128;
         var iterator = liveCopies.iterator();
         while (iterator.hasNext()) {
             var request = iterator.next();

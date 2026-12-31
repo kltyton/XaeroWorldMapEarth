@@ -26,9 +26,13 @@ public final class NativeTerrainBake {
             bytes -= bytes % DetailedGeometry.STRIDE;
             if (bytes != 0) {
                 var device = RenderSystem.getDevice();
-                if (buffer == null) buffer = device.createBuffer(() -> "Earth terrain faces",
-                        GpuBuffer.USAGE_VERTEX | GpuBuffer.USAGE_COPY_DST, (long) dataSize);
-                device.createCommandEncoder().writeToBuffer(buffer.slice(cursor, bytes), source.slice(cursor, bytes));
+                int usage = GpuBuffer.USAGE_VERTEX | GpuBuffer.USAGE_COPY_DST;
+                if (bytes == dataSize) {
+                    buffer = device.createBuffer(() -> "Earth terrain faces", usage, source.duplicate());
+                } else {
+                    if (buffer == null) buffer = device.createBuffer(() -> "Earth terrain faces", usage, (long) dataSize);
+                    device.createCommandEncoder().writeToBuffer(buffer.slice(cursor, bytes), source.slice(cursor, bytes));
+                }
                 cursor += bytes;
             }
             if (cursor < dataSize) return new Progress(bytes, null);

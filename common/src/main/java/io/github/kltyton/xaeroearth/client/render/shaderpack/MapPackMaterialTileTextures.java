@@ -23,7 +23,10 @@ final class MapPackMaterialTileTextures implements AutoCloseable {
     private int framebuffer;
 
     static boolean available() {
-        return GL.getCapabilities().OpenGL33 && GL11.glGetInteger(GL20.GL_MAX_DRAW_BUFFERS) >= 7
+        // Some Minecraft windows request a 3.2 core context even on modern drivers.
+        // Sampler objects can still be exposed through the core-compatible ARB entry points.
+        var gl = GL.getCapabilities();
+        return (gl.OpenGL33 || gl.GL_ARB_sampler_objects) && GL11.glGetInteger(GL20.GL_MAX_DRAW_BUFFERS) >= 7
                 && GL11.glGetInteger(GL30.GL_MAX_COLOR_ATTACHMENTS) >= PLANES;
     }
 

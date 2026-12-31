@@ -7,10 +7,10 @@ apply from: '../../gradle/target-conventions/forge.gradle'
 
 dependencies {
     annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
-    compileOnly 'io.github.llamalad7:mixinextras-common:0.4.1'
-    annotationProcessor 'io.github.llamalad7:mixinextras-common:0.4.1'
-    jarJar(implementation('io.github.llamalad7:mixinextras-forge:0.4.1')) {
-        version { strictly '[0.4.1,)'; prefer '0.4.1' }
+    compileOnly "io.github.llamalad7:mixinextras-common:${mixinextras_version}"
+    annotationProcessor "io.github.llamalad7:mixinextras-common:${mixinextras_version}"
+    jarJar(implementation("io.github.llamalad7:mixinextras-forge:${mixinextras_version}")) {
+        version { strictly "[${mixinextras_version},)"; prefer "${mixinextras_version}" }
     }
 }
 mixin {

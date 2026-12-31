@@ -5,7 +5,8 @@ license does not replace the licenses of bundled libraries or external mods.
 
 ## KltytonUI
 
-The current build bundles KltytonUI 1.3.2.1, maintained by kltyton and based on
+Earth 0.1.5 bundles KltytonUI 1.3.2.4. The final builds for Forge 1.18.2 and
+1.19.2 bundled 1.3.2.1. KltytonUI is maintained by kltyton and based on
 ApricityUI by Tower of Sighs and its contributors, under LGPL-2.1. The license
 text is in `kui/LGPL-2.1.txt` beside this notice. The matching library source
 and build materials are available at:
@@ -20,6 +21,9 @@ tile sessions and caches, scene composition, entity models and player indicators
 The map and entity code migrated from the modified AUI implementation is retained
 with its LGPL-2.1 terms; the existing author and copyright notices remain in place.
 Earth uses KltytonUI's chunk rendering and UI implementation as a separate nested library.
+Earth 0.1.5 shortens six diagnostic source paths in the bundled Windows WebView
+library to file names for build privacy. The reproducible packaging step is in
+`gradle/target-conventions/webview-privacy.gradle` in the Earth sources.
 
 The source distribution documents how to build each KltytonUI target. Earth can
 be rebuilt with an interface-compatible KltytonUI JAR by passing

@@ -89,6 +89,7 @@ abstract class NativeMapSkinState {
             restoreBounds();
             screen = target;
             widgets.clear(); slots.clear(); sentState = null; sentOverlay = null;
+            announcedVisibility.clear();
             widgetIds.clear(); dropdownIds.clear(); nextId = 0;
             pointerDown = NativeMapSkin.leftButtonDown();
             pressedKey = null;
@@ -112,6 +113,7 @@ abstract class NativeMapSkinState {
         if (target instanceof GuiMap) layoutMapControls(target);
 
         for (GuiEventListener child : children) {
+            if (target instanceof EarthControlHost host && !host.earth$buttons().contains(child)) continue;
             if (child instanceof DropDownWidget || !(child instanceof AbstractWidget widget)
                     || !(widget instanceof AbstractButton || widget instanceof AbstractSliderButton)
                     || isTexturelessHotspot(widget)) continue;
@@ -315,7 +317,8 @@ abstract class NativeMapSkinState {
             int scroll,
             int yOffset
     ) {
-        if (screen == null || document == null || document.isDisposed() || NativeMapSkin.currentScreen() != screen
+        if (screen instanceof EarthControlHost || screen == null || document == null || document.isDisposed()
+                || NativeMapSkin.currentScreen() != screen
                 || dropdown == null || component == null || hidden() || mountingControls()) return false;
         int dropdownId = dropdownIds.computeIfAbsent(dropdown, ignored -> nextId++);
         slots.add(new SlotView(dropdownId, slots.size(), component, slotIndex,
@@ -629,7 +632,7 @@ abstract class NativeMapSkinState {
             var labels = MapAnnotations.labels(map, documentScale);
             if (labels.size() != 0) overlay.add("marks", labels);
         }
-        state.addProperty("settings", screen instanceof EditConfigScreen);
+        state.addProperty("settings", screen instanceof EditConfigScreen || screen instanceof EarthControlHost);
         overlay.addProperty("width", screen.width / documentScale);
         overlay.addProperty("height", screen.height / documentScale);
         for (WidgetView view : widgets) {

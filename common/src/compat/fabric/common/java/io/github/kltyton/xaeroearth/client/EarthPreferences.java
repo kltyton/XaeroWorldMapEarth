@@ -1,5 +1,6 @@
 package io.github.kltyton.xaeroearth.client;
 
+import io.github.kltyton.xaeroearth.client.chunkmap.TerrainWindow;
 import io.github.kltyton.xaeroearth.client.ui.NativeMapInput;
 
 import java.io.IOException;
@@ -22,11 +23,14 @@ public final class EarthPreferences {
     public static final AtomicReference<View> VIEW = new AtomicReference<>(View.valueOf(VALUES.getProperty("view", "ISOMETRIC")));
 
     public static final AtomicInteger ISOMETRIC_DETAIL_DISTANCE = new AtomicInteger(
-            Math.max(64, Math.min(1536, Integer.parseInt(VALUES.getProperty("isometricDetailDistance", "512")))));
+            Math.max(64, Math.min(TerrainWindow.MAX_RADIUS,
+                    Integer.parseInt(VALUES.getProperty("isometricDetailDistance", Integer.toString(TerrainWindow.DEFAULT_RADIUS))))));
     public static final AtomicBoolean FAST_TERRAIN = new AtomicBoolean(Boolean.parseBoolean(VALUES.getProperty("fastTerrain", "false")));
     public static final AtomicBoolean SHADER_PACK = new AtomicBoolean(Boolean.parseBoolean(VALUES.getProperty("mapShaderPack", "false")));
-    public static final AtomicBoolean BACKGROUND_WORLD_SAVE = new AtomicBoolean(
-            Boolean.parseBoolean(VALUES.getProperty("backgroundWorldSave", "false")));
+    public static final AtomicBoolean AUTOMATIC_SAVED_TERRAIN = new AtomicBoolean(
+            Boolean.parseBoolean(VALUES.getProperty("automaticSavedTerrain", "true")));
+    public static final AtomicBoolean SEED_TERRAIN_PREVIEW = new AtomicBoolean(
+            Boolean.parseBoolean(VALUES.getProperty("seedTerrainPreview", "true")));
     public static final AtomicBoolean UNEXPLORED_FOG = new AtomicBoolean(
             Boolean.parseBoolean(VALUES.getProperty("unexploredFog", "true")));
 
@@ -71,7 +75,8 @@ public final class EarthPreferences {
         VALUES.setProperty("isometricDetailDistance", Integer.toString(ISOMETRIC_DETAIL_DISTANCE.get()));
         VALUES.setProperty("fastTerrain", Boolean.toString(FAST_TERRAIN.get()));
         VALUES.setProperty("mapShaderPack", Boolean.toString(SHADER_PACK.get()));
-        VALUES.setProperty("backgroundWorldSave", Boolean.toString(BACKGROUND_WORLD_SAVE.get()));
+        VALUES.setProperty("seedTerrainPreview", Boolean.toString(SEED_TERRAIN_PREVIEW.get()));
+        VALUES.setProperty("automaticSavedTerrain", Boolean.toString(AUTOMATIC_SAVED_TERRAIN.get()));
         VALUES.setProperty("unexploredFog", Boolean.toString(UNEXPLORED_FOG.get()));
         try {
             Files.createDirectories(FILE.getParent());

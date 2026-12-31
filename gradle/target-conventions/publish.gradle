@@ -16,6 +16,11 @@ def archiveTask = tasks.findByName('remapJar') instanceof AbstractArchiveTask ? 
 def productionTask = tasks.named(archiveTask, AbstractArchiveTask)
 def productionFile = productionTask.flatMap { it.archiveFile }
 def releaseTask = tasks.findByName('reobfJar') != null ? tasks.named('reobfJar') : productionTask
+apply from: '../../gradle/target-conventions/webview-privacy.gradle'
+releaseTask.configure {
+    inputs.file('../../gradle/target-conventions/webview-privacy.gradle')
+    doLast { project.shortenWebViewPaths(productionFile.get().asFile, temporaryDir) }
+}
 def verifyDistribution = tasks.register('verifyDistribution') {
     group = 'verification'
     dependsOn tasks.named('distributionJar'), productionTask, releaseTask

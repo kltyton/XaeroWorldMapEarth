@@ -35,6 +35,7 @@ final class ProjectFiles {
         List<TargetDefinition> result = []
         directory.listFiles().findAll { it.isDirectory() }.sort { it.name }.each { File target ->
             Properties values = read(new File(target, 'gradle.properties'))
+            if (values.getProperty('retired_after')) return
             String loader = values.getProperty('loader')
             String minecraft = values.getProperty('minecraft_version')
             if (!(loader in ['forge', 'fabric', 'neoforge']) || !(minecraft ==~ /[0-9]+(\.[0-9]+)*/) ||

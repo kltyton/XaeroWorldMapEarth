@@ -23,21 +23,19 @@ body,
 .xaeroearth-app * { pointer-events: none; }
 
 .xaeroearth-ruler-line, .xaeroearth-ruler-point, .xaeroearth-ruler-label, .xaeroearth-navigation-distance { position: absolute; }
-.xaeroearth-ruler-line { height: 2px; background: #f4cc69; transform-origin: 0 50%; }
-.xaeroearth-ruler-point { width: 6px; height: 6px; background: #ffd962; border: 1px solid #322915; }
-.xaeroearth-ruler-label, .xaeroearth-navigation-distance {
+.xaeroearth-ruler-line { height: 2px; background: var(--mc-warning); transform-origin: 0 50%; }
+.xaeroearth-ruler-point { width: 6px; height: 6px; background: var(--mc-warning); border: 1px solid var(--mc-border); }
+.xaeroearth-ruler-label.mc-chip, .xaeroearth-navigation-distance.mc-chip {
     transform: translateX(-50%);
+    min-height: 0;
+    border-width: 1px;
     padding: 2px 5px;
-    color: #fff1bd;
     font-size: 9px;
     white-space: nowrap;
-    background: #211c14df;
 }
 .xaeroearth-navigation-distance {
     left: 50%;
     top: 34px;
-    color: #e9f8ff;
-    background: #1e3145df;
 }
 
 .xaeroearth-proxy {

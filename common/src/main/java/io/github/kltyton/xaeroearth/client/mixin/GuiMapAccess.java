@@ -37,6 +37,7 @@ public interface GuiMapAccess {
     @Accessor("settingsButton") Button earth$settingsButton();
     @Accessor("caveModeOptions") xaero.map.gui.GuiCaveModeOptions earth$caveModeOptions();
     @Accessor("scale") double earth$scale();
+    @Accessor("destScale") static double earth$destinationScale() { throw new AssertionError(); }
     @Accessor("regionBuffer") ArrayList<MapRegion> earth$regions();
     @Accessor("branchRegionBuffer") ArrayList<BranchLeveledRegion> earth$branches();
     @Accessor("mouseBlockPosX") void earth$mouseX(int value);

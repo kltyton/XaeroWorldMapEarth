@@ -51,6 +51,13 @@ public final class NativeMapTerrain extends TerrainAccess {
         hide();
         rendererResources = resources;
         renderer = new NativeTerrainScene();
+        prepareShaderPack();
+    }
+
+    public static void prepareShaderPack() {
+        var mc = Minecraft.getInstance();
+        if (renderer == null || mc == null || !mc.isSameThread() || mc.level == null || mc.player == null) return;
+        renderer.prepareShaderPack(mainTarget(mc));
     }
 
     public static void draw(GuiMap map, XaeroMapBridge data, ActiveMapResources resources) {
@@ -76,8 +83,9 @@ public final class NativeMapTerrain extends TerrainAccess {
         var nextCamera = new MapCamera(access.earth$cameraX(), height, access.earth$cameraZ(),
                 scale, NativeMapInput.yaw(), NativeMapInput.angle(), mode, map.width, map.height,
                 data.presentationUnit(), mode.equals("street") ? net.minecraft.util.Mth.clamp(Math.toDegrees(2 * Math.atan(
-                        Math.tan(Math.toRadians(75) / 2) * streetScale / access.earth$scale())), 1, 170) : 75);
+                        Math.tan(Math.toRadians(75) / 2) * (streetScale / access.earth$scale()))), 1, 170) : 75);
         if (!data.capture(map, nextCamera, NativeMinimapTerrain.cachedMappedTerrain())) { suspend(); return; }
+        if (data.models() != null) data.models().pumpFrame(nextCamera.x(), nextCamera.z());
         var target = mainTarget(minecraft);
         if (!renderer.drawOpaque(nextCamera, data.surface(), data.models(), data.visibleModelsView(),
                 target, data.brightness(),
@@ -129,8 +137,15 @@ public final class NativeMapTerrain extends TerrainAccess {
     public static Vec3 pick(double x, double y) {
         if (camera == null || bridge == null) return null;
         var rasterHit = depthPicker.pick(pickingView(), x, y);
-        if (rasterHit != null) return rasterHit.hit();
         var surface = renderer.visibleSurface();
+        if (rasterHit != null) {
+            var hit = rasterHit.hit();
+            // A completed depth read can deliberately report an empty pixel.
+            if (hit == null) return null;
+            if (surface != null && surface.isPrediction(hit.x, hit.z)
+                    && !renderer.hasDetailAt((int) Math.floor(hit.x), (int) Math.floor(hit.z))) return null;
+            return hit;
+        }
         long terrainRevision = bridge.terrainRevision();
         var models = bridge.models();
         long modelRevision = models == null ? -1 : models.revision();

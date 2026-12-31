@@ -1,5 +1,7 @@
 package io.github.kltyton.xaeroearth.client.chunkmap;
 
+import io.github.kltyton.xaeroearth.client.render.shaderpack.MapPackTarget;
+import net.minecraft.client.multiplayer.ClientLevel;
 import io.github.kltyton.xaeroearth.client.render.shaderpack.MapPackLodTransition;
 
 import com.mojang.blaze3d.pipeline.RenderTarget;
@@ -35,6 +37,16 @@ abstract class TerrainPlatform {
     private final MapHighlightRenderer highlights = new MapHighlightRenderer();
     private final MapHighlightRenderer nativeHighlights = new MapHighlightRenderer();
     private NativeProjectedTerrain projected;
+
+    static long skyTime(ClientLevel level) { return level.getOverworldClockTime(); }
+
+    public final void prepareShaderPack(RenderTarget destination) {
+        var player = Minecraft.getInstance().player;
+        if (player == null || MapPackTarget.current() != null) return;
+        var camera = new MapCamera(player.getX(), player.getY(), player.getZ(), 1, 0, "top",
+                destination.width, destination.height, 1, 70);
+        MAP_SHADERS.forMap(camera).prepare(destination, camera, projection(camera));
+    }
 
     protected TerrainPlatform() { MAP_SHADERS.retain(); }
     protected boolean supportsProjectionImages() { return true; }

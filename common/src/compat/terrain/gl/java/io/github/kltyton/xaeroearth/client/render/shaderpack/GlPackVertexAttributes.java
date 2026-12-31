@@ -2,6 +2,7 @@ package io.github.kltyton.xaeroearth.client.render.shaderpack;
 
 import com.mojang.blaze3d.platform.GlStateManager;
 import io.github.kltyton.kltytonui.chunkmap.KuiNativeTerrainRenderer.GpuMesh;
+import io.github.kltyton.xaeroearth.client.chunkmap.geometry.GlIndexedMesh;
 import io.github.kltyton.xaeroearth.client.mixin.shaderpack.MapPackTerrainMesh;
 import java.io.IOException;
 import java.nio.IntBuffer;
@@ -29,7 +30,7 @@ final class GlPackVertexAttributes implements AutoCloseable {
     private final Map<GpuMesh, Buffer> buffers = new IdentityHashMap<>();
     private long residentBytes;
     private int program, vertices, materials, materialBuffer, materialCount, frame;
-    private int countUniform, materialCountUniform;
+    private int countUniform, materialCountUniform, faceSizeUniform;
 
     void materials(IntBuffer ids) throws IOException {
         if (program == 0) open();
@@ -64,7 +65,9 @@ final class GlPackVertexAttributes implements AutoCloseable {
             return previous.name;
         }
         if (program == 0) throw new IllegalStateException("Shader terrain attributes are not initialized");
+        boolean indexed = ((GlIndexedMesh) (Object) mesh).earth$quadIndices() != 0;
         int count = mesh.opaqueCount() + mesh.translucentCount();
+        if (indexed) count = count / 6 * 4;
         int result = GL15.glGenBuffers();
         int oldProgram = GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM);
         int oldBuffer = GL11.glGetInteger(GL15.GL_ARRAY_BUFFER_BINDING);
@@ -85,6 +88,7 @@ final class GlPackVertexAttributes implements AutoCloseable {
             GL30.glBindBufferBase(GL30.GL_TRANSFORM_FEEDBACK_BUFFER, 0, result);
             GlStateManager._glUseProgram(program);
             GL20.glUniform1i(countUniform, count);
+            GL20.glUniform1i(faceSizeUniform, indexed ? 4 : 6);
             GL20.glUniform1i(materialCountUniform, materialCount);
             GL11.glEnable(GL30.GL_RASTERIZER_DISCARD);
             GL30.glBeginTransformFeedback(GL11.GL_POINTS);
@@ -130,6 +134,7 @@ final class GlPackVertexAttributes implements AutoCloseable {
             GL20.glUniform1i(GL20.glGetUniformLocation(candidate, "TerrainVertices"), 0);
             GL20.glUniform1i(GL20.glGetUniformLocation(candidate, "MaterialIds"), 1);
             countUniform = GL20.glGetUniformLocation(candidate, "VertexCount");
+            faceSizeUniform = GL20.glGetUniformLocation(candidate, "VerticesPerFace");
             materialCountUniform = GL20.glGetUniformLocation(candidate, "MaterialCount");
             vertices = GL11.glGenTextures();
             materials = GL11.glGenTextures();

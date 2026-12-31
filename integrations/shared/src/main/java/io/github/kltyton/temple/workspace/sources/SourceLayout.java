@@ -35,10 +35,25 @@ public final class SourceLayout {
         List<String> inventory = inventory(root);
         List<Target> targets = new ArrayList<>();
         List<Problem> problems = new ArrayList<>();
+        Path compat = common.resolve("src/compat");
+        Set<Path> archived = new HashSet<>();
+        Set<Path> maintained = new HashSet<>();
         boolean selected = false;
         try (var paths = Files.list(root.resolve("targets"))) {
             for (Path target : paths.filter(Files::isDirectory).sorted().toList()) {
                 if (!Files.isRegularFile(target.resolve("gradle.properties"))) continue;
+                Properties properties = new Properties();
+                try (Reader input = Files.newBufferedReader(target.resolve("gradle.properties"))) {
+                    properties.load(input);
+                }
+                boolean retired = !properties.getProperty("retired_after", "").isBlank();
+                for (String selector : properties.getProperty("temple_compatibility", "").split(",")) {
+                    if (selector.isBlank()) continue;
+                    Path layer = compat.resolve(selector.trim()).normalize();
+                    if (layer.startsWith(compat) && !layer.equals(compat))
+                        (retired ? archived : maintained).add(layer);
+                }
+                if (retired) continue;
                 String id = target.getFileName().toString();
                 selected |= id.equals(selection);
                 Path file = common.resolve(".gradle/contexts").resolve(id).resolve("ide-sources.json");
@@ -87,11 +102,16 @@ public final class SourceLayout {
         Set<String> unassigned = new TreeSet<>();
         if (problems.stream().allMatch(problem -> problem.code().equals("sourceDuplicate"))) {
             List<SourceRoot> declared = targets.stream().flatMap(target -> target.roots().stream()).toList();
+            // Retired-only adapters remain available as historical source. A shared
+            // adapter must still be exported by a maintained Gradle model.
+            archived.removeAll(maintained);
             Path src = common.resolve("src");
             if (Files.isDirectory(src)) {
                 try (var files = Files.walk(src)) {
                     for (Path file : files.filter(Files::isRegularFile)
                             .filter(path -> !path.startsWith(src.resolve("test"))).toList()) {
+                        if (archived.stream().anyMatch(layer -> file.startsWith(layer.resolve("java"))
+                                || file.startsWith(layer.resolve("resources")))) continue;
                         boolean java = file.getFileName().toString().endsWith(".java");
                         if (declared.stream().anyMatch(source -> file.startsWith(source.path()) && (source.resource() || java))) continue;
                         String kind = java ? "J:" : "R:";

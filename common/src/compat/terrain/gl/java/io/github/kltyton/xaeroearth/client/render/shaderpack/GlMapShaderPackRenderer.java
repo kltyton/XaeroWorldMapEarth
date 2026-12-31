@@ -63,6 +63,10 @@ public final class GlMapShaderPackRenderer implements AutoCloseable {
         catch (Throwable failure) { throw new IllegalStateException("Iris shadow projection is unavailable", failure); }
     }
 
+    public void prepare(RenderTarget target, MapCamera camera) {
+        render(target, null, camera, List.of(), List.of(), Set.of(), Set.of(), List.of(), List.of(), null, null, null);
+    }
+
     public Result render(RenderTarget destination, KuiMapDepthTarget depth, MapCamera camera,
                          List<Draw> draws, List<Draw> casters, Set<Draw> solids, Set<Draw> contained,
                          List<Draw> projectionDraws, List<ProjectedTileIndex.Mesh> projectionMeshes, ChunkTileSource source,
@@ -82,7 +86,7 @@ public final class GlMapShaderPackRenderer implements AutoCloseable {
                 rejected = null;
                 return Result.NONE;
             }
-            if (draws.isEmpty()) return Result.NONE;
+            if (draws.isEmpty() && desired.equals(selection) && pipeline != null && level == minecraft.level) return Result.NONE;
             if (desired.equals(rejected)) return Result.NONE;
             var region = MapPackRegion.of(camera, destination.width, destination.height);
             var packView = region.camera();
@@ -158,6 +162,7 @@ public final class GlMapShaderPackRenderer implements AutoCloseable {
                     if (storage != null) storage.remember();
                     geometry.uploadMaterials(iris, materialProfile == null ? null : scope.materialWaving());
                 }
+                if (draws.isEmpty()) return Result.NONE;
                 geometry.beginFrame();
                 scope.pipeline(pipeline);
                 var solid = iris.shader(pipeline, false, false, true);

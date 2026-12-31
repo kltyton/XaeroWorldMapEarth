@@ -15,7 +15,6 @@ import org.lwjgl.system.MemoryUtil;
 /** Camera-independent material faces. Also supports standard KUI triangle packets. */
 public final class DetailedGeometry implements AutoCloseable {
     private static final int QUADS = 0x51445245, KUI = 0x4d495541, HEADER = 32;
-    private static final int[] INDICES = {0, 1, 2, 2, 3, 0};
     public static final int STRIDE = KuiNativeMesh.STRIDE;
     private static final int SKY_AND_CUTOUT = 26, MATERIAL_BYTE = 31;
     private static final int MIPPED_CUTOUT = 128, LEAF_CUTOUT = 26;
@@ -300,22 +299,6 @@ public final class DetailedGeometry implements AutoCloseable {
             if (compact()) MemoryUtil.memFree(output);
             throw failure;
         }
-    }
-
-    /** Used only when the GPU does not expose the geometry backend. */
-    public KuiNativeMesh assembleOnCpu() throws IOException {
-        int count = triangleVertices();
-        var out = ByteBuffer.allocate(HEADER + count * STRIDE).order(ByteOrder.LITTLE_ENDIAN);
-        header(out, KUI, count, opaqueTrianglesSize(), minY, maxY);
-        for (int base = 0; base < vertices; base += 4) for (int corner : INDICES) {
-            int source = (base + corner) * STRIDE;
-            out.put(sourceSlice(source));
-        }
-        return KuiNativeMesh.decode(out.array());
-    }
-
-    private ByteBuffer sourceSlice(int offset) {
-        return quads.slice(offset, STRIDE);
     }
 
     private static void header(ByteBuffer output, int kind, int count, int opaque, float min, float max) {

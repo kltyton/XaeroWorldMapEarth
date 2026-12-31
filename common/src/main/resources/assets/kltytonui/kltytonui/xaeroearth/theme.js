@@ -144,6 +144,11 @@ function xaeroMapMenu(rows) {
     } });
 }
 
+function xaeroMapLabel(key, className, text, style) {
+    return Vue.h(McUIVue.McChip, { key: key, class: className, style: style },
+        { default: function () { return text; } });
+}
+
 function xaeroMapRuler(ruler, width, height) {
     if (!ruler) return [];
     var result = [];
@@ -165,10 +170,8 @@ function xaeroMapRuler(ruler, width, height) {
     }
     result.push(dot(ruler.x, ruler.y, 'ruler-start'));
     if (x > -20 && x < width + 20 && y > -20 && y < height + 20) {
-        result.push(Vue.h('span', {
-            key: 'ruler-label', class: 'xaeroearth-ruler-label',
-            style: place(Math.max(4, Math.min(width - 4, x)), Math.max(4, Math.min(height - 24, y + 7)))
-        }, ruler.label));
+        result.push(xaeroMapLabel('ruler-label', 'xaeroearth-ruler-label', ruler.label,
+            place(Math.max(4, Math.min(width - 4, x)), Math.max(4, Math.min(height - 24, y + 7)))));
     }
     return result;
 }
@@ -230,14 +233,11 @@ var xaeroMapOverlayLayer = {
         if (this.visible) {
             items = xaeroMapRuler(state.ruler, state.width, state.height);
             (state.marks || []).forEach(function (mark) {
-                items.push(Vue.h('span', {
-                    key: mark.id, class: 'xaeroearth-ruler-label',
-                    style: 'left:' + mark.x + 'px;top:' + mark.y + 'px;'
-                }, mark.text));
+                items.push(xaeroMapLabel(mark.id, 'xaeroearth-ruler-label', mark.text,
+                    'left:' + mark.x + 'px;top:' + mark.y + 'px;'));
             });
-            if (state.remainingDistance) items.push(Vue.h('span', {
-                key: 'remaining-distance', class: 'xaeroearth-navigation-distance'
-            }, state.remainingDistance));
+            if (state.remainingDistance) items.push(xaeroMapLabel(
+                'remaining-distance', 'xaeroearth-navigation-distance', state.remainingDistance));
         }
         return Vue.h('div', { class: 'xaeroearth-controls' }, items);
     }

@@ -14,6 +14,9 @@ abstract class KuiSnapshotBiomeTintMixin {
     @Inject(method = {"getBlockTint", "m_6171_", "method_23752"}, at = @At("HEAD"), cancellable = true, remap = false)
     private void earth$biomeTint(BlockPos pos, ColorResolver resolver, CallbackInfoReturnable<Integer> result) {
         var scope = BiomeTintScope.current();
-        if (scope != null) result.setReturnValue(scope.color(pos, resolver));
+        // Biome blending supplies RGB. Modern KUI also stores the high byte as
+        // vertex opacity, so a bare RGB value erases water and tinted foliage.
+        // Texture alpha and the material's own transparency still apply.
+        if (scope != null) result.setReturnValue(0xff000000 | scope.color(pos, resolver));
     }
 }

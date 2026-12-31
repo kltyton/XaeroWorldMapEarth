@@ -8,7 +8,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.InteractionHand;
 
-final class NavigationPlatform {
+public final class NavigationPlatform {
     static Component text(String key) {
         return Component.translatable(key);
     }
@@ -17,7 +17,7 @@ final class NavigationPlatform {
         return component.getContents() instanceof TranslatableContents translation ? translation.getKey() : "";
     }
 
-    static void message(Minecraft minecraft, String key) {
+    public static void message(Minecraft minecraft, String key) {
         minecraft.gui.setOverlayMessage(text(key), false);
     }
 

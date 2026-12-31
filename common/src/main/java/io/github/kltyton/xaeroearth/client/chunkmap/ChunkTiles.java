@@ -27,7 +27,12 @@ import net.minecraft.world.level.material.FluidState;
 
 /** Builds map tiles from captured Minecraft models and immutable block columns. */
 public final class ChunkTiles implements AutoCloseable {
-    public record Tile(int x, int z) { }
+    public record Tile(int x, int z) {
+        // Keep adjacent rows distinct even when a loading window spans hundreds of cells.
+        @Override public int hashCode() {
+            return x * 0x9E3779B9 + Integer.rotateLeft(z * 0x85EBCA6B, 16);
+        }
+    }
     public record NativeTile(Tile key, byte[] model, int[] heights) { }
     public record Rendered(long centerX, int centerY, long centerZ, int verticalRelief,
                            byte[] texturesJson, Map<Tile, byte[]> tiles, int scale, long span, int verticalScale,

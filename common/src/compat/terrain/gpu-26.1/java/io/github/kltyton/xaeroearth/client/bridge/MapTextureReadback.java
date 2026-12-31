@@ -8,7 +8,7 @@ import com.mojang.blaze3d.buffers.GpuBuffer;
 import com.mojang.blaze3d.systems.RenderSystem;
 
 final class MapTextureReadback implements AutoCloseable {
-    static final int SURFACE_TEXELS = 512 * 512;
+    static final int SURFACE_TEXELS = 1024 * 1024;
 
     static boolean exists(RegionTexture<?> texture) {
         return texture.getGlColorTexture() != null && !texture.getGlColorTexture().texture.isClosed();

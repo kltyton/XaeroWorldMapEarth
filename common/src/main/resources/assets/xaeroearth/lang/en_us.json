@@ -5,8 +5,6 @@
   "xaeroearth.shader_pack.disabled": "Earth shaders: Off",
   "xaeroearth.map.quality.on": "Terrain: Fast (switch to Detailed)",
   "xaeroearth.map.quality.off": "Terrain: Detailed (switch to Fast)",
-  "xaeroearth.map.prefetch.on": "Pause world-save prefetch",
-  "xaeroearth.map.prefetch.off": "Prefetch nearby saved terrain",
   "xaeroearth.marks.freehand": "Draw freehand (left drag)",
   "xaeroearth.marks.line": "Start Earth line here",
   "xaeroearth.marks.area": "Start Earth area here",

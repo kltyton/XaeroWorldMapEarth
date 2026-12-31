@@ -16,7 +16,7 @@ public record MapPackLodTransition<T>(View view, T color, T height, T coverage) 
             return new View(new Matrix4f(projection).mul(camera.viewMatrix()).invert(),
                     (float) (surface.x() - camera.x()), (float) (surface.z() - camera.z()), surface.step(), brightness,
                     (float) (camera.x() - coverageX * 16L), (float) (camera.z() - coverageZ * 16L),
-                    (float) Math.max(2, Math.min(4, 6 / camera.pixelsPerBlock())), (float) camera.y(),
+                    (float) Math.max(4, Math.min(12, 12 / camera.pixelsPerBlock())), (float) camera.y(),
                     zeroToOne ? 1 : 2, zeroToOne ? 0 : -1, packedHeight ? 1 : 0);
         }
     }

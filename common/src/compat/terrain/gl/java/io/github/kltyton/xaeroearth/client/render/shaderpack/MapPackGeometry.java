@@ -6,6 +6,8 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import io.github.kltyton.kltytonui.chunkmap.KuiNativeTerrainRenderer.Draw;
 import io.github.kltyton.xaeroearth.client.chunkmap.ChunkTileSource;
 import io.github.kltyton.xaeroearth.client.chunkmap.MapCamera;
+import io.github.kltyton.xaeroearth.client.chunkmap.geometry.GlIndexedMesh;
+import io.github.kltyton.xaeroearth.client.chunkmap.geometry.GlQuadIndices;
 import io.github.kltyton.xaeroearth.client.chunkmap.projection.ProjectedGrid;
 import io.github.kltyton.xaeroearth.client.chunkmap.projection.ProjectedTileIndex;
 import io.github.kltyton.xaeroearth.client.mapmark.MapScope;
@@ -117,7 +119,14 @@ final class MapPackGeometry implements AutoCloseable {
             upload(shader.MODEL_VIEW_MATRIX, tileView.set(view).mul(tileWorld));
             applyMask(shader, projection, tileView, tileWorld, draw.chunkMask(), maskViewport);
             bindVertices(bindings, buffer.earth$vertices(), converted);
-            GL11.glDrawArrays(GL11.GL_TRIANGLES, transparent ? buffer.earth$translucentStart() : 0, size);
+            int first = transparent ? buffer.earth$translucentStart() : 0;
+            int indices = ((GlIndexedMesh) (Object) mesh).earth$quadIndices();
+            if (indices == 0) GL11.glDrawArrays(GL11.GL_TRIANGLES, first, size);
+            else {
+                // The pack uses a separate VAO for its material attributes.
+                GL15.glBindBuffer(GL15.GL_ELEMENT_ARRAY_BUFFER, indices);
+                GlQuadIndices.draw(first, size);
+            }
         }
     }
 

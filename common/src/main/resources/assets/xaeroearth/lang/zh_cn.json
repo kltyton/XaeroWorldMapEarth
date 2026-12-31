@@ -5,8 +5,6 @@
   "xaeroearth.shader_pack.disabled": "地球光影：关",
   "xaeroearth.map.quality.on": "地形：快速（切换为精细）",
   "xaeroearth.map.quality.off": "地形：精细（切换为快速）",
-  "xaeroearth.map.prefetch.on": "暂停后台读存档",
-  "xaeroearth.map.prefetch.off": "后台预读附近已生成地形",
   "xaeroearth.marks.freehand": "自由画线（左键拖动）",
   "xaeroearth.marks.line": "从这里开始画线",
   "xaeroearth.marks.area": "从这里开始圈区域",

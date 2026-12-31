@@ -41,7 +41,7 @@ public final class NativeTileSession implements AutoCloseable, ChunkTileSource {
         public static final Options DEFAULT = new Options(false, false);
         public static final Options WORLD_MAP = new Options(true, true);
     }
-    private static final TileGrid GRID = new TileGrid(32, 0);
+    private static final TileGrid GRID = new TileGrid(TerrainWindow.TILE, 0);
     private static final ConcurrentHashMap<BlockState, byte[]> STATE_KEYS = new ConcurrentHashMap<>();
     private static final long MEMORY_LIMIT = Math.min(512L << 20, Runtime.getRuntime().maxMemory() / 4);
     private static final long PENDING_WRITE_LIMIT = Math.max(16L << 20, MEMORY_LIMIT / 8);
@@ -53,7 +53,7 @@ public final class NativeTileSession implements AutoCloseable, ChunkTileSource {
         AtomicBoolean obsolete = new AtomicBoolean();
         boolean dirty = true;
         boolean preloadTried;
-        int rank, misses, validatedMask;
+        int misses, validatedMask;
         Pending queued;
     }
     private record Pending(ChunkTiles.Tile tile, Entry entry, long due, int rank) { }
@@ -77,7 +77,8 @@ public final class NativeTileSession implements AutoCloseable, ChunkTileSource {
     private final NativeChunkSource source;
     private final CompletableFuture<NativeTileCache> cache;
     private final Map<ChunkTiles.Tile, Entry> entries = new HashMap<>();
-    private final TreeSet<Pending> pending = new TreeSet<>(Comparator.comparingLong(Pending::due).thenComparingInt(Pending::rank));
+    private final TreeSet<Pending> pending = new TreeSet<>(Comparator.comparingLong(Pending::due)
+            .thenComparingInt(Pending::rank).thenComparingInt(p -> p.tile().z()).thenComparingInt(p -> p.tile().x()));
     private final ArrayDeque<ChunkTiles.Tile> preloads = new ArrayDeque<>();
     private record StoredTile(NativeTileCache cache, String key, int[] heights, byte[] model, int mask) { }
     private final ConcurrentHashMap<ChunkTiles.Tile, StoredTile> ready = new ConcurrentHashMap<>();
@@ -100,9 +101,22 @@ public final class NativeTileSession implements AutoCloseable, ChunkTileSource {
     private long residentBytes, lastSchedule, cacheHits, bakedTiles;
     private long pendingWriteBytes;
     private double focusX, focusZ;
-    private record TileBounds(int minX, int maxX, int minZ, int maxZ) { }
-    private TileBounds scheduledBounds;
-    private java.util.Set<ChunkTiles.Tile> scheduledTiles = java.util.Set.of();
+    private TerrainWindow window;
+    private MapFootprint footprint;
+    private long lastFrustumUpdate;
+
+    /** The HUD shares this model session but has its own radius when the map closes. */
+    public void setMapFootprint(MapFootprint current) {
+        if (current == null && footprint == null || current != null && current.sameView(footprint)) return;
+        long now = System.nanoTime();
+        if (current != null && footprint != null && now - lastFrustumUpdate < 50_000_000L) return;
+        var previous = footprint;
+        footprint = current;
+        lastFrustumUpdate = now;
+        if (window != null && (previous == null || current == null
+                || !window.inside(previous) || !window.inside(current))) resetWindow(window);
+    }
+    private int cursor;
 
     public NativeTileSession(ClientLevel level, ActiveMapResources resources, Path cacheRoot,
                                     String worldKey, int parallelism) {
@@ -178,59 +192,71 @@ public final class NativeTileSession implements AutoCloseable, ChunkTileSource {
             biomeBlendRadius = currentBlendRadius;
             entries.forEach((tile, entry) -> {
                 entry.dirty = true; entry.validatedMask = 0; entry.nextAttempt = 0; entry.misses = 0;
-                if (scheduledTiles.contains(tile)) schedule(tile, entry);
+                if (scheduled(tile)) schedule(tile, entry);
             });
         }
         if (ceiling != requestedCeiling) {
             ceiling = requestedCeiling;
             source.discardCeiling();
             entries.values().forEach(entry -> entry.obsolete.set(true));
-            entries.clear(); pending.clear(); preloads.clear(); scheduledBounds = null;
-            scheduledTiles = java.util.Set.of();
+            entries.clear(); pending.clear(); preloads.clear(); window = null;
             ready.clear(); previousLayers.clear(); fragmentRefs.clear(); versions.clear(); residentBytes = 0; recordChange(null);
         }
         if (radius <= 0) {
-            if (scheduledBounds == null && scheduledTiles.isEmpty()) return;
-            for (Pending previous : pending) previous.entry().queued = null;
-            pending.clear();
-            preloads.clear();
-            scheduledBounds = null;
-            scheduledTiles = java.util.Set.of();
-            cancelOutsideFocus();
+            if (window == null) return;
+            resetWindow(null);
             source.discardLiveCopies();
             return;
         }
-        long now = System.nanoTime();
-        int jobLimit = visible ? Math.max(8, parallelism * 3) : 1;
-        int minX = GRID.getCellX((int) Math.floor(centerX - radius)), maxX = GRID.getCellX((int) Math.ceil(centerX + radius));
-        int minZ = GRID.getCellY((int) Math.floor(centerZ - radius)), maxZ = GRID.getCellY((int) Math.ceil(centerZ + radius));
-        var bounds = new TileBounds(minX, maxX, minZ, maxZ);
-        if (!bounds.equals(scheduledBounds)) {
-            var next = new ArrayList<ChunkTiles.Tile>();
-            for (int z = minZ; z <= maxZ; z++) for (int x = minX; x <= maxX; x++) {
-                if (TerrainDetail.intersects(centerX, centerZ, radius + 32, GRID.getCellMinX(x), GRID.getCellMinY(z), 32))
-                    next.add(new ChunkTiles.Tile(x, z));
-            }
-            next.sort(Comparator.comparingDouble(tile -> Math.hypot(GRID.getCellMinX(tile.x()) + 16 - centerX,
-                    GRID.getCellMinY(tile.z()) + 16 - centerZ)));
-            for (Pending previous : pending) previous.entry().queued = null;
-            pending.clear(); preloads.clear(); scheduledBounds = bounds;
-            scheduledTiles = java.util.Set.copyOf(next);
-            cancelOutsideFocus();
+        if (window == null || !window.matches(centerX, centerZ, radius)) {
+            resetWindow(new TerrainWindow(centerX, centerZ, radius));
             source.discardLiveCopiesOutside(centerX, centerZ, radius);
-            int rank = 0;
-            for (var tile : next) {
-                Entry entry = entries.computeIfAbsent(tile, ignored -> new Entry());
-                entry.rank = rank++;
-                schedule(tile, entry);
-                if (cacheReads != null && !entry.preloadTried && entry.preload == null && !ready.containsKey(tile))
-                    preloads.addLast(tile);
-            }
         }
+        pump(visible, false);
+    }
+
+    private boolean scheduled(ChunkTiles.Tile tile) {
+        return window != null && window.contains(tile.x(), tile.z())
+                && (footprint == null || footprint.visible(tile.x() * 32L, tile.z() * 32L, 32));
+    }
+
+    private void resetWindow(TerrainWindow next) {
+        for (Pending previous : pending) previous.entry().queued = null;
+        pending.clear();
+        preloads.clear();
+        window = next;
+        cursor = 0;
+        cancelOutsideFocus();
+    }
+
+    /** Refill workers between client ticks without starting work for an old camera after a pan. */
+    public void pumpFrame(double x, double z) {
+        if (window == null || closed.get() || resources.isClosed()
+                || Math.abs(x - focusX) > TerrainWindow.TILE || Math.abs(z - focusZ) > TerrainWindow.TILE
+                || System.nanoTime() - lastSchedule < 10_000_000L) return;
+        if (!Minecraft.getInstance().isSameThread()) throw new IllegalStateException("Tile scheduling must use the client thread");
+        pump(true, true);
+    }
+
+    private void pump(boolean visible, boolean frame) {
+        long now = System.nanoTime();
         lastSchedule = now;
+        int jobLimit = visible ? Math.max(8, parallelism * (footprint == null ? 3 : 4)) : 1;
+        long admissionDeadline = now + (frame ? 200_000L : 450_000L);
+        int queueLimit = Math.max(256, parallelism * 32);
+        for (int n = 0; n < 512 && window.has(cursor) && preloads.size() < queueLimit; n++) {
+            if (n > 0 && (n & 15) == 0 && System.nanoTime() >= admissionDeadline) break;
+            var tile = new ChunkTiles.Tile(window.x(cursor), window.z(cursor));
+            cursor++;
+            if (!scheduled(tile)) continue;
+            Entry entry = entries.computeIfAbsent(tile, ignored -> new Entry());
+            schedule(tile, entry);
+            if (cacheReads != null && !entry.preloadTried && entry.preload == null && !ready.containsKey(tile))
+                preloads.addLast(tile);
+        }
         pumpPreloads();
         int started = 0;
-        long scheduleDeadline = System.nanoTime() + 1_500_000L;
+        long scheduleDeadline = now + (frame ? 700_000L : 1_500_000L);
         // Maintain CPU work while completed packets wait on the disk writer. The total
         // number of jobs and the observed bytes waiting on disk still bound the queue.
         int totalJobLimit = visible ? jobLimit * 2 : jobLimit;
@@ -244,14 +270,14 @@ public final class NativeTileSession implements AutoCloseable, ChunkTileSource {
             started++;
             start(task.tile(), task.entry());
         }
-        source.pumpLiveCopies(centerX, centerZ);
+        source.pumpLiveCopies(focusX, focusZ, frame);
     }
 
     private void schedule(ChunkTiles.Tile tile, Entry entry) {
         if (entry.queued != null) { pending.remove(entry.queued); entry.queued = null; }
-        if (closed.get() || resources.isClosed() || !scheduledTiles.contains(tile)
+        if (closed.get() || resources.isClosed() || !scheduled(tile)
                 || entry.work != null || !entry.dirty && ready.containsKey(tile)) return;
-        entry.queued = new Pending(tile, entry, entry.nextAttempt, entry.rank);
+        entry.queued = new Pending(tile, entry, entry.nextAttempt, window.rank(tile.x(), tile.z()));
         pending.add(entry.queued);
     }
 
@@ -280,7 +306,7 @@ public final class NativeTileSession implements AutoCloseable, ChunkTileSource {
             if (entry.preload == lookup) entry.preload = null;
             if (closed.get() || resources.isClosed() || ceiling != cut) return;
             if (entries.get(tile) == entry) {
-                if (!scheduledTiles.contains(tile)) {
+                if (!scheduled(tile)) {
                     entry.preloadTried = false;
                 } else if (failure != null) {
                     entry.preloadTried = false;
@@ -298,7 +324,7 @@ public final class NativeTileSession implements AutoCloseable, ChunkTileSource {
         while (iterator.hasNext()) {
             var item = iterator.next();
             Entry entry = item.getValue();
-            if (scheduledTiles.contains(item.getKey())) continue;
+            if (scheduled(item.getKey())) continue;
             if (entry.queued != null) { pending.remove(entry.queued); entry.queued = null; }
             if (entry.work != null) {
                 entry.obsolete.set(true);
@@ -512,14 +538,17 @@ public final class NativeTileSession implements AutoCloseable, ChunkTileSource {
     }
 
     private void evictResidentTiles() {
+        long lowWatermark = MEMORY_LIMIT - MEMORY_LIMIT / 8;
         var withModel = new ArrayList<Map.Entry<ChunkTiles.Tile, StoredTile>>();
         for (var item : ready.entrySet()) {
             if (item.getValue().model().length > 0) withModel.add(item);
         }
         if (!withModel.isEmpty()) {
-            withModel.sort((a, b) -> Double.compare(focusDistanceSquared(b.getKey()), focusDistanceSquared(a.getKey())));
+            withModel.sort(Comparator.<Map.Entry<ChunkTiles.Tile, StoredTile>, Boolean>comparing(item -> item.getValue().cache() == null)
+                    .thenComparingDouble(item -> -focusDistanceSquared(item.getKey())));
             for (var farthest : withModel) {
-                if (residentBytes <= MEMORY_LIMIT) return;
+                if (residentBytes <= lowWatermark) return;
+                if (residentBytes <= MEMORY_LIMIT && farthest.getValue().cache() == null) break;
                 var tileKey = farthest.getKey();
                 var stored = ready.get(tileKey);
                 if (stored == null || stored.model().length == 0) continue;
@@ -547,7 +576,7 @@ public final class NativeTileSession implements AutoCloseable, ChunkTileSource {
         for (var item : ready.entrySet()) {
             var tileKey = item.getKey();
             var stored = item.getValue();
-            if (scheduledTiles.contains(tileKey) || stored.cache() == null
+            if (scheduled(tileKey) || stored.cache() == null
                     || layerWrites.containsKey(new LayerIndex(tileKey, ceiling))) continue;
             boolean allCached = true;
             for (var layer : previousLayers.getOrDefault(tileKey, List.of())) {
@@ -557,7 +586,7 @@ public final class NativeTileSession implements AutoCloseable, ChunkTileSource {
         }
         metadataOnly.sort((a, b) -> Double.compare(focusDistanceSquared(b.getKey()), focusDistanceSquared(a.getKey())));
         for (var farthest : metadataOnly) {
-            if (residentBytes <= MEMORY_LIMIT) return;
+            if (residentBytes <= lowWatermark) return;
             var tileKey = farthest.getKey();
             var stored = ready.remove(tileKey);
             if (stored == null) continue;
@@ -636,6 +665,7 @@ public final class NativeTileSession implements AutoCloseable, ChunkTileSource {
         if (layers.size() > 1) setPreviousLayers(tile, layers.subList(1, layers.size()));
         residentBytes += layers.size() * 4096L;
         versions.put(tile, recordChange(tile));
+        if (residentBytes > MEMORY_LIMIT) evictResidentTiles();
     }
 
     /** Called by the HTTP worker; released mesh bytes remain available from their validated disk cache. */

@@ -3,6 +3,7 @@ uniform usamplerBuffer TerrainVertices;
 uniform isamplerBuffer MaterialIds;
 uniform int MaterialCount;
 uniform int VertexCount;
+uniform int VerticesPerFace;
 flat out uvec2 LightAndColor;
 flat out vec2 SpriteCenter;
 flat out uvec2 TangentAndMidBlock;
@@ -16,13 +17,14 @@ uint signedBytes(vec4 value) {
 
 void main() {
     int vertex = gl_VertexID;
-    int first = vertex - vertex % 6;
+    int first = vertex - vertex % VerticesPerFace;
+    int fourth = min(first + (VerticesPerFace == 4 ? 3 : 4), VertexCount - 1);
     uvec4 head = texelFetch(TerrainVertices, vertex * 2);
     uvec4 tail = texelFetch(TerrainVertices, vertex * 2 + 1);
     uvec4 a = texelFetch(TerrainVertices, first * 2 + 1);
     uvec4 b = texelFetch(TerrainVertices, min(first + 1, VertexCount - 1) * 2 + 1);
     uvec4 c = texelFetch(TerrainVertices, min(first + 2, VertexCount - 1) * 2 + 1);
-    uvec4 d = texelFetch(TerrainVertices, min(first + 4, VertexCount - 1) * 2 + 1);
+    uvec4 d = texelFetch(TerrainVertices, fourth * 2 + 1);
     uint source = (a.w >> 24u) | ((b.w >> 24u) << 8u) | ((c.w >> 24u) << 16u) | ((d.w >> 24u) << 24u);
     int state = int(source >> 1u) - 1;
     bool hasSource = state >= 0;
@@ -38,7 +40,7 @@ void main() {
     vec3 p0 = uintBitsToFloat(texelFetch(TerrainVertices, first * 2).xyz);
     vec3 p1 = uintBitsToFloat(texelFetch(TerrainVertices, min(first + 1, VertexCount - 1) * 2).xyz);
     vec3 p2 = uintBitsToFloat(texelFetch(TerrainVertices, min(first + 2, VertexCount - 1) * 2).xyz);
-    vec3 p3 = uintBitsToFloat(texelFetch(TerrainVertices, min(first + 4, VertexCount - 1) * 2).xyz);
+    vec3 p3 = uintBitsToFloat(texelFetch(TerrainVertices, fourth * 2).xyz);
     vec3 normal = vec3(ivec3(tail.w << 24u, tail.w << 16u, tail.w << 8u) >> 24);
     normal = dot(normal, normal) > 0.0 ? normalize(normal) : vec3(0.0, 1.0, 0.0);
     vec2 uv1 = u1 - u0, uv2 = u2 - u0;

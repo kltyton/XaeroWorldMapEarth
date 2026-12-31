@@ -4,6 +4,18 @@
 
 **Xaero's World Map: Earth** 是 Xaero 世界地图的客户端附属模组。它使用 Minecraft 方块模型绘制三维地形，支持地图旋转、缩放和视角切换，并为地图与设置界面提供 Ore-McUI 风格的控件。
 
+## 0.1.5 世界总览
+
+打开大地图，滚轮缩小就能查看远处的山脉、海岸和森林。单人游戏会自动在后台读取存档里已有的地形，标准主世界里尚未生成的区域则用本地种子估算。预览只用于显示，不会生成游戏区块，也不参与寻路。多人游戏只使用客户端已有的数据。
+
+![世界总览](../gallery/screenshots/10-world-overview.png)
+
+放大时优先细化视野中心，预览边缘会参考附近真实地形的高度和颜色。开启地球光影后，精细地形使用选中的光影包，远景预览使用随天气和昼夜变化的简化光照。
+
+![光影下的森林和河流](../gallery/screenshots/11-shader-forest.png)
+
+后台读取和种子预览默认开启。在客户端配置中将 `automaticSavedTerrain` 或 `seedTerrainPreview` 设为 `false` 可分别关闭。
+
 ## 功能列表
 
 | 功能 | 说明 |
@@ -42,19 +54,19 @@
 
 **可选联动：** Xaero's Minimap，用于地图中的实体模型显示。实体筛选与服务器权限沿用原小地图设置。
 
-发行包已内置匹配的 ApricityUI（AUI）1.2.7 与 Rhino。
+发行包已内置匹配的 KltytonUI 1.2.9 与 Rhino。等轴视角的详细方块模型默认限制在可配置的 512 格半径内，远处已有地图地形继续显示。
 
 | Minecraft | 加载器 | Java |
 | --- | --- | --- |
-| 1.18.2 | Forge | 17 |
-| 1.19.2 | Forge | 17 |
 | 1.20.1 | Forge、Fabric | 17 |
 | 1.21.1 | NeoForge、Fabric | 21 |
 | 26.1.2 | NeoForge、Fabric | 25 |
-| 26.2 | NeoForge | 25 |
+| 26.2 | NeoForge、Fabric | 25 |
+
+Forge 1.18.2 和 1.19.2 的最终版本为 0.1.4+hotfix。
 
 ## 作者与链接
 
-由 kltyton 开发。项目代码采用 MIT 许可；AUI 采用 LGPL-2.1，Rhino 采用 MPL-2.0。
+由 kltyton 开发。项目代码采用 MIT 许可；基于 ApricityUI 的 KltytonUI 采用 LGPL-2.1，Rhino 采用 MPL-2.0。
 
 [源码](https://github.com/kltyton/XaeroWorldMapEarth) · [问题反馈](https://github.com/kltyton/XaeroWorldMapEarth/issues) · [第三方声明](https://github.com/kltyton/XaeroWorldMapEarth/blob/main/licenses/NOTICE.md)

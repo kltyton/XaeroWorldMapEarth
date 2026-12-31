@@ -2,7 +2,7 @@
 uniform sampler2D SurfaceColor;
 uniform sampler2D SurfaceHeight;
 uniform sampler2D Coverage;
-layout(std140) uniform SurfaceParams { vec4 Grid; vec4 CoverageRegion; vec4 SurfaceOrigin; vec4 SurfaceExtra; };
+layout(std140) uniform SurfaceParams { vec4 Grid; vec4 CoverageRegion; vec4 SurfaceOrigin; vec4 SurfaceExtra; vec4 SunLight; };
 in vec3 localPosition;
 flat in ivec2 outlineCell;
 in float outlineDepth;
@@ -43,15 +43,74 @@ bool mappedCoarseAt(vec2 worldXZ, ivec2 cell) {
     return all(greaterThanEqual(sampleCell, ivec2(0))) && all(lessThan(sampleCell, ivec2(Grid.xy)))
             && texelFetch(SurfaceColor, sampleCell, 0).a > 0.0;
 }
-bool touchesCoarseEdge(vec2 worldXZ, ivec2 cell) {
+bool touchesCoarseEdge(vec2 worldXZ, ivec2 cell, float overlap) {
     vec2 local = (worldXZ + CoverageRegion.xy) - vec2(cell) * 16.0;
-    const float overlap = 0.25;
     if (local.x < overlap && mappedCoarseAt(worldXZ - vec2(overlap, 0.0), cell - ivec2(1, 0))) return true;
     if (local.y < overlap && mappedCoarseAt(worldXZ - vec2(0.0, overlap), cell - ivec2(0, 1))) return true;
     if (local.x > 16.0 - overlap && mappedCoarseAt(worldXZ + vec2(overlap, 0.0), cell + ivec2(1, 0))) return true;
     return local.y > 16.0 - overlap && mappedCoarseAt(worldXZ + vec2(0.0, overlap), cell + ivec2(0, 1));
 }
+// Anchor the material grain to the same world lattice across pans and LOD changes.
+// The origin is reduced on the CPU to keep neighboring blocks distinguishable far from spawn.
+float grain(vec2 p, float scale) {
+    uvec2 cell = uvec2(floor(mod(p, 65536.0) / scale));
+    uint h = cell.x * 0x9e3779b9u + cell.y * 0x85ebca6bu;
+    h = (h ^ (h >> 16u)) * 0x7feb352du;
+    return float((h ^ (h >> 15u)) & 1023u) / 511.5 - 1.0;
+}
+float groundHeight(ivec2 at) {
+    vec4 sampleHeight = texelFetch(SurfaceHeight, at, 0);
+    if (SurfaceExtra.x > 0.5) {
+        uvec4 bytes = uvec4(round(sampleHeight * 255.0));
+        return uintBitsToFloat(bytes.r | (bytes.g << 8u) | (bytes.b << 16u) | (bytes.a << 24u));
+    }
+    return sampleHeight.r;
+}
+// The far surface has no block materials. Evaluate its local horizon from the GPU
+// heightfield using the current sky direction. Do not bake the light into the cache.
+float skyLight(vec3 normal, float water, float footprint) {
+    if (SunLight.w < 0.5) return 1.0;
+    vec2 sun = SunLight.xy;
+    float direct = max(0.0, dot(normal.xy, sun));
+    vec2 cell = (localPosition.xz - SurfaceOrigin.xz) / Grid.z;
+    float visibility = 1.0;
+    if (abs(sun.x) > 0.10 && Grid.z <= 32.0 && SunLight.z < 0.98) {
+        float rise = sun.y * Grid.z / abs(sun.x);
+        for (int i = 1; i <= 16; i *= 2) {
+            ivec2 at = ivec2(floor(cell + vec2(sign(sun.x) * float(i), 0.0)));
+            if (at.x < 0 || at.x >= int(Grid.x) || at.y < 0 || at.y >= int(Grid.y)) break;
+            float dy = groundHeight(at) - (localPosition.y - SurfaceOrigin.y) - rise * float(i);
+            visibility = min(visibility, 1.0 - smoothstep(0.35, 1.8 + footprint, dy));
+        }
+    }
+    float lit = 0.76 + 0.54 * direct * visibility + 0.12 * water * visibility;
+    return mix(lit, 0.89, SunLight.z);
+}
+float terrainLight(vec3 color, vec3 slope, float vertical, float footprint) {
+    float shade = 0.72 + 0.28 * vertical;
+    if (SurfaceExtra.z < 0.0) return shade;
+    vec3 normal = slope * sign(slope.y) * inversesqrt(max(dot(slope, slope), 1e-24));
+    float water = smoothstep(0.02, 0.16, color.b - max(color.r, color.g));
+    float vegetation = smoothstep(0.01, 0.17, color.g - max(color.r, color.b));
+    shade -= (1.0 - water) * dot(normal.xz, vec2(0.23, 0.16));
+    vec2 p = localPosition.xz - SurfaceOrigin.xz + SurfaceExtra.zw;
+    // Filter out frequencies smaller than a pixel instead of adding moving screen noise.
+    float textureLight = grain(p, 16.0) * 0.055 * (1.0 - smoothstep(6.0, 19.0, footprint));
+    textureLight += grain(p, 4.0) * 0.13 * (1.0 - smoothstep(2.0, 7.0, footprint));
+    textureLight += grain(p, 1.0) * 0.09 * (1.0 - smoothstep(0.6, 1.7, footprint));
+    float illumination = skyLight(normal, water, footprint);
+    float contrast = mix(0.72, 1.0, smoothstep(0.35, 2.5, footprint));
+    return shade * illumination * (1.0 + textureLight * contrast * (0.54 + vegetation - 0.32 * water));
+}
 void main() {
+    // Derivatives are undefined after a non-uniform discard. Compute the pixel footprint
+    // and slope while every lane of the fragment quad still participates.
+    vec3 dx = dFdx(localPosition);
+    vec3 dy = dFdy(localPosition);
+    vec2 pixel = abs(dx.xz) + abs(dy.xz);
+    float overlap = clamp(1.25 * max(pixel.x, pixel.y), 0.25, min(4.0, Grid.z));
+    vec3 slope = cross(dy, dx);
+    float vertical = abs(slope.y) * inversesqrt(max(dot(slope, slope), 1e-24));
     gl_FragDepth = gl_FragCoord.z;
     vec2 worldXZ = localPosition.xz;
     if (outlineCell.x >= 0) {
@@ -62,7 +121,7 @@ void main() {
     // Keep the outer explored-map skirt (outlineCell.x >= 0) even on detailed border chunks so low
     // oblique camera angles never look through culled outer walls into hollow underground caves.
     if (outlineCell.x < 0 && detailedAt(cell)) {
-        if (!touchesCoarseEdge(worldXZ, cell)) discard;
+        if (!touchesCoarseEdge(worldXZ, cell, overlap)) discard;
         // Leave the backing just inside the device's far depth plane.
         gl_FragDepth = SurfaceExtra.y > 0.5 ? 0.999999 : 0.000001;
     }
@@ -78,8 +137,7 @@ void main() {
     }
     vec4 color = litSurface((localPosition.xz - SurfaceOrigin.xz) / (Grid.xy * Grid.z));
     if (color.a == 0.0) discard;
-    vec3 normal = normalize(cross(dFdy(localPosition), dFdx(localPosition)));
-    float shade = 0.72 + 0.28 * abs(normal.y);
+    float shade = terrainLight(color.rgb / color.a, slope, vertical, max(pixel.x, pixel.y));
     // Unmapped texels carry zero RGB. Recover mapped color from the filtered coverage at shorelines.
     fragColor = vec4((color.rgb / color.a) * shade, 1.0);
 }

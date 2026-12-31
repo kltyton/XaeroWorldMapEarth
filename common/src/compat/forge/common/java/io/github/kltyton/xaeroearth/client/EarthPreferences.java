@@ -1,5 +1,6 @@
 package io.github.kltyton.xaeroearth.client;
 
+import io.github.kltyton.xaeroearth.client.chunkmap.TerrainWindow;
 import io.github.kltyton.xaeroearth.client.ui.NativeMapInput;
 
 import net.minecraftforge.common.ForgeConfigSpec;
@@ -12,7 +13,8 @@ public final class EarthPreferences {
     public static final ForgeConfigSpec.IntValue ISOMETRIC_DETAIL_DISTANCE;
     public static final ForgeConfigSpec.BooleanValue FAST_TERRAIN;
     public static final ForgeConfigSpec.BooleanValue SHADER_PACK;
-    public static final ForgeConfigSpec.BooleanValue BACKGROUND_WORLD_SAVE;
+    public static final ForgeConfigSpec.BooleanValue AUTOMATIC_SAVED_TERRAIN;
+    public static final ForgeConfigSpec.BooleanValue SEED_TERRAIN_PREVIEW;
     public static final ForgeConfigSpec.BooleanValue UNEXPLORED_FOG;
 
     public static final ForgeConfigSpec.BooleanValue MINIMAP_3D;
@@ -32,13 +34,15 @@ public final class EarthPreferences {
         VIEW = builder.comment("Map camera: ISOMETRIC, TOP or STREET.")
                 .defineEnum("view", View.ISOMETRIC);
         ISOMETRIC_DETAIL_DISTANCE = builder.comment("Maximum detailed terrain radius in blocks around the active map focus. Distant mapped terrain remains visible.")
-                .defineInRange("isometricDetailDistance", 512, 64, 1536);
+                .defineInRange("isometricDetailDistance", TerrainWindow.DEFAULT_RADIUS, 64, TerrainWindow.MAX_RADIUS);
         FAST_TERRAIN = builder.comment("Use smaller high-detail terrain bounds and lower resolution far terrain in Earth.")
                 .define("fastTerrain", false);
         SHADER_PACK = builder.comment("Use a compatible Iris/Oculus shader pack for Earth map terrain.")
                 .define("mapShaderPack", false);
-        BACKGROUND_WORLD_SAVE = builder.comment("Read nearby existing surface regions in the background in a local singleplayer world-save map.")
-                .define("backgroundWorldSave", false);
+        AUTOMATIC_SAVED_TERRAIN = builder.comment("Show already generated local terrain automatically on the world map. Never generates new chunks.")
+                .define("automaticSavedTerrain", true);
+        SEED_TERRAIN_PREVIEW = builder.comment("Approximate unknown Overworld terrain from the local seed on the world map.")
+                .define("seedTerrainPreview", true);
         UNEXPLORED_FOG = builder.comment("Show a cloud layer in blank areas of the Earth map.").define("unexploredFog", true);
         MINIMAP_3D = builder.comment("Render the Earth terrain in Xaero's Minimap.")
                 .define("minimap3d", true);

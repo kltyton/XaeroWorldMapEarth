@@ -32,9 +32,11 @@ repositories {
 }
 
 def minimapLoader = projectDir.name.substring(0, projectDir.name.indexOf('-'))
-def minimapVersion = minecraft_version.startsWith('26.') ? '26.6.2' : '26.6.0'
+def minimapVersion = minimap_version
 def minimapClassifier = minimapLoader == 'forge' ? ':dev' : ''
 def minimapConfiguration = minimapLoader == 'fabric' && !minecraft_version.startsWith('26.') ? 'modCompileOnly' : 'compileOnly'
+def libraryConfiguration = minimapConfiguration == 'modCompileOnly' ? 'modImplementation' : 'implementation'
+dependencies.add(libraryConfiguration, "xaero.lib:xaerolib-${minimapLoader}-${xaero_mc_version}:${xaerolib_version}${minimapClassifier}")
 dependencies.add(minimapConfiguration, "xaero.minimap:xaerominimap-${minimapLoader}-${xaero_mc_version}:${minimapVersion}${minimapClassifier}")
 
 if (project.hasProperty('kuiJar')) {

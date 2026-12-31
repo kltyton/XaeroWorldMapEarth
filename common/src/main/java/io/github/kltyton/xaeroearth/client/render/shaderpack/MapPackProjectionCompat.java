@@ -135,6 +135,13 @@ public final class MapPackProjectionCompat {
             + "\\." + WS + "z" + WS + "\\)");
     private static final Pattern PREVIOUS_MATRIX = Pattern.compile("\\bmat4" + WS + "gbufferPreviousProjection" + WS
             + "=" + WS + "mat4" + WS + "\\(([^;{}]*)\\)" + WS + ";", Pattern.DOTALL);
+    // Complementary models the sun as a point 2,000 blocks away. In an orthographic
+    // map the eye can be much farther away than that, even at ordinary zoom.
+    private static final Pattern CELESTIAL_DIRECTION = Pattern.compile(
+            "(\\bgbufferModelView\\s*\\*\\s*vec4\\s*\\(\\s*vec3\\s*\\([^;{}]{1,256}?\\)"
+                    + "\\s*\\*\\s*2000(?:\\.0+)?[fF]?\\s*,\\s*)" + ONE + "(?=\\s*\\))");
+    private static final Pattern TITLE_FUNCTION = Pattern.compile(
+            "\\bfloat\\s+title\\s*\\(\\s*inout\\s+vec3\\s+\\w+\\s*\\)\\s*\\{");
     private static final Pattern WARPED_SHADOW_RESULT = Pattern.compile("\\bresult" + WS + "=" + WS
             + "mix" + WS + "\\(" + WS + "result" + WS + "," + WS + "caustics\\.rgb" + WS + ","
             + WS + "caustics\\.a" + WS + "\\*" + WS + "rSteps" + WS + "\\)" + WS + ";");
@@ -158,6 +165,19 @@ public final class MapPackProjectionCompat {
         String result = replace(source, LIGHT_AND_NORMAL_BASIS, match ->
                 match.group(1) + "normalize(" + match.group(2) + ")");
         if (!source.contains("gbufferProjection") && !source.contains("gbufferPreviousProjection")) return result;
+        // Only the rotation part transforms a direction. Keep the original eye
+        // convention in street view, which shares this compiled pack.
+        if (source.contains("2000") && source.contains("gbufferModelView"))
+            result = replace(result, CELESTIAL_DIRECTION, match -> match.group(1)
+                    + "(abs(gbufferProjection[2][3]) < 1e-6 ? 0.0 : 1.0)");
+        // iterationRP projects its startup lettering onto a perspective plane. On the
+        // orthographic map that expands one glyph texel to hundreds of screen pixels.
+        // The world pipeline still draws the original title. Keep map bloom and TAA.
+        if (source.contains("scatteringLut2D") && source.contains("RayPlaneIntersection")
+                && source.contains("titleCounter") && source.contains("MergeBloom")) {
+            result = replace(result, TITLE_FUNCTION, match -> match.group()
+                    + " if (" + ORTHOGRAPHIC + ") return 0.0;");
+        }
         if (source.contains("SampleRTWWarpSmoothWithPixelSize") && source.contains("shadowCoord")
                 && source.contains("caustics.rgb")) {
             result = replace(result, WARPED_SHADOW_RESULT, match -> match.group() + """

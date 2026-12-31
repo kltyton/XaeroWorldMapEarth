@@ -106,9 +106,20 @@ void main() {
         gl_Position = ProjMat * ModelViewMat * vec4(localPosition, 1.0);
         return;
     }
-    int sampleIndex = code >> 4;
-    int span = 1 << (code & 15);
+    int sampleIndex = code >> 3;
+    int span = 1 << (code & 7);
     ivec2 sampleCell = ivec2(sampleIndex % columns, sampleIndex / columns);
+    // Discard fully covered interiors before the four height reads. Keep the boundary
+    // strip used by the fragment shader to close seams between LODs.
+    if (float(span) * Grid.z < 16.0) {
+        vec2 local = mod(SurfaceOrigin.xz + CoverageRegion.xy + vec2(sampleCell) * Grid.z, 16.0);
+        if (all(greaterThan(local, vec2(0.5))) &&
+            all(lessThan(local + float(span) * Grid.z, vec2(15.5))) && detailed(sampleCell)) {
+            localPosition = vec3(0.0);
+            gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+            return;
+        }
+    }
     ivec2 corner = sampleCell + CORNERS[gl_VertexID % 6] * span;
     localPosition = vec3(float(corner.x) * Grid.z, cornerHeight(corner), float(corner.y) * Grid.z) + SurfaceOrigin.xyz;
     gl_Position = ProjMat * ModelViewMat * vec4(localPosition, 1.0);

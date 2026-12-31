@@ -75,7 +75,7 @@ public final class MapCamera {
 
     /** Camera properties that affect viewport rays, before moving the viewport or its world anchor. */
     public boolean sameViewportProjection(MapCamera other) {
-        return other != null && yaw == other.yaw && angle == other.angle && roll == other.roll
+        return other != null && (!mode.equals("street") || y == other.y) && yaw == other.yaw && angle == other.angle && roll == other.roll
                 && pixelsPerBlock == other.pixelsPerBlock && unit == other.unit
                 && fieldOfView == other.fieldOfView && mode.equals(other.mode)
                 && viewWidth == other.viewWidth && viewHeight == other.viewHeight
@@ -122,6 +122,8 @@ public final class MapCamera {
         return new Matrix4f(cached);
     }
 
+    public double perspectiveRange() { return Math.max(2000 * unit, Math.abs(y) * 5 + 1024); }
+
     public Matrix4f viewportProjectionMatrix() {
         Matrix4f cached = cachedViewportProjection;
         if (cached == null) {
@@ -129,7 +131,8 @@ public final class MapCamera {
             float halfWidth = halfHeight * viewWidth / viewHeight;
             var projection = mode.equals("street")
                     ? new Matrix4f().perspective((float) Math.toRadians(fieldOfView), (float) viewWidth / viewHeight,
-                            0.01f * (float) unit, 2000 * (float) unit)
+                            (float) Math.max(0.01 * unit, Math.abs(y) * 0.00005),
+                            (float) perspectiveRange())
                     : new Matrix4f().ortho(-halfWidth, halfWidth, -halfHeight, halfHeight, (float) unit, 2 * orthographicRange());
             if (roll != 0) {
                 float aspect = (float) viewWidth / viewHeight;

@@ -32,6 +32,7 @@ import org.joml.Vector4fc;
 
 /** A continuous heightfield whose grid vertices are derived on the GPU. */
 public final class SurfaceRenderer implements AutoCloseable {
+    boolean packLighting;
     private static final BindGroupLayout PARAMETERS = BindGroupLayout.builder()
             .withUniform("SurfaceParams", UniformType.UNIFORM_BUFFER)
             .withSampler("SurfaceColor").withSampler("SurfaceHeight").withSampler("Coverage").build();
@@ -44,7 +45,7 @@ public final class SurfaceRenderer implements AutoCloseable {
             .withDepthStencilState(DepthStencilState.DEFAULT)
             .withColorTargetState(new ColorTargetState(Optional.empty(), GpuFormat.RGBA8_UNORM, 15)).build();
     private final ProjectionMatrixBuffer projection = new ProjectionMatrixBuffer("KUI surface projection");
-    private final DynamicUniformStorage<Parameters> parameters = new DynamicUniformStorage<>("KUI surface parameters", 64, 2);
+    private final DynamicUniformStorage<Parameters> parameters = new DynamicUniformStorage<>("KUI surface parameters", 80, 2);
     private boolean closed;
     private GpuBuffer heightUpload;
     private final SurfaceTransfer<SurfaceTexturePair> transfer = new SurfaceTransfer<>(ByteOrder.nativeOrder()) {
@@ -101,7 +102,8 @@ public final class SurfaceRenderer implements AutoCloseable {
         parameters.endFrame();
         var values = parameters.writeUniform(new Parameters(surface.width(), surface.depth(), surface.step(), brightness,
                 (float) (camera.x() - coverageChunkX * 16L), (float) (camera.z() - coverageChunkZ * 16L), surface.patchCount(), surface.patchCount() + surface.outlineCount(),
-                (float) (surface.x() - camera.x()), (float) -camera.y(), (float) (surface.z() - camera.z()), surface.floor()));
+                (float) (surface.x() - camera.x()), (float) -camera.y(), (float) (surface.z() - camera.z()), surface.floor(),
+                surface.boundary().length == 0 ? -1 : surface.x() & 65535L, surface.z() & 65535L, SurfaceLight.of(camera, packLighting)));
         var transform = RenderSystem.getDynamicUniforms().writeTransform(new Matrix4f(camera.viewMatrix()),
                 new Vector4f(1, 1, 1, 1), new Vector3f(), new Matrix4f());
         var previousProjection = RenderSystem.getProjectionMatrixBuffer();
@@ -120,7 +122,7 @@ public final class SurfaceRenderer implements AutoCloseable {
             pass.bindTexture("SurfaceColor", textures.colorView(), RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR));
             pass.bindTexture("SurfaceHeight", textures.heightView(), sampler);
             pass.bindTexture("Coverage", coverage, sampler);
-            pass.draw(surface.vertexCount(), 1, 0, 0);
+            surface.clusters().draw(camera, surface.x(), surface.z(), (first, count) -> pass.draw(count, 1, first, 0));
         } finally {
             RenderSystem.setProjectionMatrix(previousProjection, previousType);
         }
@@ -147,13 +149,14 @@ public final class SurfaceRenderer implements AutoCloseable {
     }
 
     private record Parameters(float width, float depth, float step, float brightness, float coverageX, float coverageZ, float patchCount, float outlineEnd,
-                              float originX, float originY, float originZ, float floor)
+                              float originX, float originY, float originZ, float floor, float patternX, float patternZ, SurfaceLight sun)
             implements DynamicUniformStorage.DynamicUniform {
         @Override public void write(ByteBuffer buffer) {
             buffer.putFloat(width).putFloat(depth).putFloat(step).putFloat(brightness);
             buffer.putFloat(coverageX).putFloat(coverageZ).putFloat(patchCount).putFloat(outlineEnd);
             buffer.putFloat(originX).putFloat(originY).putFloat(originZ).putFloat(floor);
-            buffer.putFloat(0).putFloat(0).putFloat(0).putFloat(0);
+            buffer.putFloat(0).putFloat(0).putFloat(patternX).putFloat(patternZ);
+            buffer.putFloat(sun.east()).putFloat(sun.up()).putFloat(sun.rain()).putFloat(sun.enabled());
         }
     }
 }

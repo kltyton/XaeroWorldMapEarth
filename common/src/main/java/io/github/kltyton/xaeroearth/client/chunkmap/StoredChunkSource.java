@@ -40,6 +40,16 @@ abstract class StoredChunkSource<C extends StoredChunkSource.Context> implements
     protected abstract ChunkCopy copyLoaded(C context, int x, int z, int floor, int ceiling);
     protected abstract CompletableFuture<ChunkCopy> readStored(C context, int x, int z, int floor, int ceiling);
 
+    final CompletableFuture<Path> regionDirectory() {
+        return stored.thenApply(context -> context == null ? null : context.regions());
+    }
+
+    // Read only tags already present on disk. No server ticket and no synchronous chunk request.
+    final CompletableFuture<ChunkCopy> readOverview(int x, int z) {
+        return stored.thenCompose(context -> context == null || closed.get() || context.server().isStopped()
+                ? CompletableFuture.completedFuture(null) : readStored(context, x, z, Integer.MIN_VALUE, Integer.MAX_VALUE));
+    }
+
     final CompletableFuture<ChunkCopy> read(int x, int z, int floor, int ceiling) {
         return stored.thenCompose(context -> {
             if (context == null || closed.get() || context.server().isStopped()) return CompletableFuture.completedFuture(null);

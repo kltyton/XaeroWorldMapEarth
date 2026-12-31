@@ -9,7 +9,7 @@ public final class MapTerrainHit {
         var ray = camera.ray(x, y);
         var origin = new Vec3(camera.x() + ray[0].x, camera.y() + ray[0].y, camera.z() + ray[0].z);
         var direction = new Vec3(ray[1].x, ray[1].y, ray[1].z);
-        double begin = 0, end = camera.mode().equals("street") ? 2000 * camera.unit()
+        double begin = 0, end = camera.mode().equals("street") ? camera.perspectiveRange()
                 : camera.eyeOffset().length() * 2;
         if (Math.abs(direction.y) > 1e-8) {
             double a = (bridge.minPickHeight() - origin.y) / direction.y;
@@ -18,11 +18,16 @@ public final class MapTerrainHit {
             end = Math.min(end, Math.max(a, b));
         }
         var surface = scene.visibleSurface();
+        // In a continental view a single coarse texel can cover tens of thousands of
+        // blocks. Traverse the published grid when the detail pass has no coverage.
+        boolean detailed = scene.hasDetailCoverage();
+        if (!detailed && surface == null) return null;
+        int stride = !detailed && surface != null && !camera.minimap() ? surface.step() : 1;
         while (begin <= end) {
             Vec3 entry = origin.add(direction.scale(begin + 1e-6));
             int bx = (int) Math.floor(entry.x), bz = (int) Math.floor(entry.z);
-            double leave = Math.min(end, Math.min(exit(origin.x, direction.x, bx), exit(origin.z, direction.z, bz)));
-            if (scene.hasDetailAt(bx, bz)) {
+            double leave = Math.min(end, Math.min(exit(origin.x, direction.x, bx, stride), exit(origin.z, direction.z, bz, stride)));
+            if (detailed && scene.hasDetailAt(bx, bz)) {
                 int top = bridge.heightAt(bx, bz, Integer.MIN_VALUE);
                 if (top != Integer.MIN_VALUE && direction.y < -1e-8) {
                     double hit = (top + 1.0 - origin.y) / direction.y;
@@ -41,9 +46,10 @@ public final class MapTerrainHit {
         return null;
     }
 
-    private static double exit(double origin, double direction, int cell) {
+    private static double exit(double origin, double direction, int cell, int stride) {
         if (Math.abs(direction) < 1e-8) return Double.POSITIVE_INFINITY;
-        return ((direction > 0 ? cell + 1.0 : cell) - origin) / direction;
+        double start = Math.floorDiv(cell, stride) * (double) stride;
+        return ((direction > 0 ? start + stride : start) - origin) / direction;
     }
 
     private static Vec3 coarse(NativeTerrainScene.Surface surface, Vec3 origin, Vec3 direction, Vec3 entry,
@@ -52,7 +58,7 @@ public final class MapTerrainHit {
         int x = (int) Math.floor((entry.x - surface.x()) / step);
         int z = (int) Math.floor((entry.z - surface.z()) / step);
         if (x < 0 || z < 0 || x >= surface.width() || z >= surface.depth()
-                || surface.rgba()[(z * surface.width() + x) * 4 + 3] == 0) return null;
+                || surface.predicted().get(z * surface.width() + x) || surface.rgba()[(z * surface.width() + x) * 4 + 3] == 0) return null;
         double baseX = surface.x() + (long) x * step, baseZ = surface.z() + (long) z * step;
         double a = corner(surface, x, z), b = corner(surface, x, z + 1);
         double c = corner(surface, x + 1, z + 1), d = corner(surface, x + 1, z);
@@ -96,7 +102,7 @@ public final class MapTerrainHit {
         double u = (x - surface.x()) / surface.step(), v = (z - surface.z()) / surface.step();
         int cx = (int) Math.floor(u), cz = (int) Math.floor(v);
         if (cx < 0 || cz < 0 || cx >= surface.width() || cz >= surface.depth()
-                || surface.rgba()[(cz * surface.width() + cx) * 4 + 3] == 0) return Double.NaN;
+                || surface.predicted().get(cz * surface.width() + cx) || surface.rgba()[(cz * surface.width() + cx) * 4 + 3] == 0) return Double.NaN;
         u -= cx; v -= cz;
         double a = corner(surface, cx, cz), b = corner(surface, cx, cz + 1);
         double c = corner(surface, cx + 1, cz + 1), d = corner(surface, cx + 1, cz);

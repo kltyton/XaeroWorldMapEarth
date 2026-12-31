@@ -14,6 +14,8 @@ import org.lwjgl.opengl.GL30;
 import org.lwjgl.opengl.GL33;
 
 final class SurfaceRenderer implements AutoCloseable {
+    boolean packLighting;
+    private final GlSurfaceCull culling = new GlSurfaceCull();
     private final KuiMapGlProgram shader = new KuiMapGlProgram("xaeroearth", "native_surface");
     private final int vertices = GL30.glGenVertexArrays();
     private record Textures(int color, int height, int width, int depth, int heightRows) { }
@@ -74,6 +76,10 @@ final class SurfaceRenderer implements AutoCloseable {
         shader.bind();
         shader.matrix("ProjMat", camera.projectionMatrix());
         shader.matrix("ModelViewMat", camera.viewMatrix());
+        var light = SurfaceLight.of(camera, packLighting);
+        shader.vector("SunLight", light.east(), light.up(), light.rain(), light.enabled());
+        shader.vector("SurfaceExtra", 0, 0,
+                surface.boundary().length == 0 ? -1 : surface.x() & 65535L, surface.z() & 65535L);
         shader.vector("Grid", surface.width(), surface.depth(), surface.step(), brightness);
         shader.vector("CoverageRegion", (float) (camera.x() - coverageX * 16L), (float) (camera.z() - coverageZ * 16L), surface.patchCount(), surface.patchCount() + surface.outlineCount());
         shader.vector("SurfaceOrigin", (float) (surface.x() - camera.x()), (float) -camera.y(),
@@ -94,7 +100,9 @@ final class SurfaceRenderer implements AutoCloseable {
         }
         try {
             GlStateManager._glBindVertexArray(vertices);
-            GL11.glDrawArrays(GL11.GL_TRIANGLES, 0, surface.vertexCount());
+            if (!culling.draw(camera, surface))
+                surface.clusters().draw(camera, surface.x(), surface.z(),
+                        (first, count) -> GL11.glDrawArrays(GL11.GL_TRIANGLES, first, count));
             return true;
         } finally {
             for (int i = textures.length - 1; i >= 0; i--) {
@@ -121,6 +129,6 @@ final class SurfaceRenderer implements AutoCloseable {
     void reset() { transfer.reset(); }
 
     @Override public void close() {
-        transfer.close(); shader.close(); GL30.glDeleteVertexArrays(vertices);
+        culling.close(); transfer.close(); shader.close(); GL30.glDeleteVertexArrays(vertices);
     }
 }

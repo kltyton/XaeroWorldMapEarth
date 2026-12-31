@@ -72,13 +72,17 @@ final class TemplePlugin implements Plugin<Project> {
         }
         project.tasks.register('writeCiMatrix') {
             group = 'temple'
-            description = '为 CI 输出启用目标，不编译游戏。'
+            description = '为 CI 输出启用目标（支持按变更路径过滤），不编译游戏。'
             doLast {
-                def entries = targets.findAll { it.properties.getProperty('ci_enabled', 'true') == 'true' }
+                def enabled = targets.findAll { it.properties.getProperty('ci_enabled', 'true') == 'true' }
+                String rawChanged = project.findProperty('templeChangedFiles')?.toString() ?: System.getenv('TEMPLE_CHANGED_FILES')
+                def entries = selectCiTargets(enabled, rawChanged)
                         .collectMany { target -> ['windows-latest', 'ubuntu-latest'].collect { os -> target.describe() + [os: os] } }
                 String json = JsonOutput.toJson([include: entries])
                 String output = System.getenv('GITHUB_OUTPUT')
-                if (output) { new File(output).append("matrix=${json}\n", 'UTF-8') }
+                if (output) {
+                    new File(output).append("matrix=${json}\nhas_targets=${!entries.isEmpty()}\n", 'UTF-8')
+                }
                 project.logger.lifecycle(json)
             }
         }
@@ -182,6 +186,19 @@ final class TemplePlugin implements Plugin<Project> {
             group = 'verification'
             doLast { targets.each { project.logger.lifecycle(JsonOutput.toJson(DistributionInspector.verify(root, it))) } }
         }
+    }
+
+    private static List<TargetDefinition> selectCiTargets(List<TargetDefinition> enabled, String rawChanged) {
+        if (!rawChanged) return enabled
+        List<String> files = rawChanged.readLines().collect { it.trim().replace('\\', '/') }.findAll { !it.isEmpty() }
+        if (files.isEmpty()) return enabled
+        Set<String> affected = [] as Set
+        for (String path : files) {
+            def matcher = (path =~ /^targets\/([^\/]+)\/.+/)
+            if (!matcher.matches()) return enabled
+            affected.add(matcher.group(1))
+        }
+        enabled.findAll { it.id in affected }
     }
 
     private static void registerTarget(Project project, JavaToolchainService toolchains,

@@ -6,6 +6,7 @@ import io.github.kltyton.xaeroearth.client.render.shaderpack.MapPackTarget;
 import io.github.kltyton.xaeroearth.client.render.shaderpack.MapShadowStages;
 import io.github.kltyton.xaeroearth.client.render.shaderpack.GlMapShaderPackRenderer;
 import net.minecraft.client.Camera;
+import net.minecraft.util.Mth;
 import org.joml.Matrix4f;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -56,13 +57,16 @@ abstract class OculusMapShadowMixin {
         var target = MapPackTarget.current();
         boolean wasActive = ACTIVE;
         Matrix4f oldView = MODELVIEW, oldProjection = PROJECTION;
-        float distance = MapPackTarget.shadowDistance();
+        // DHCompat reports chunks. Only -1 asks Iris to derive the plane
+        // from render distance. Other negative near planes are intentional.
+        float distance = MapPackTarget.shadowDistance() * 16.0f;
         ACTIVE = true;
         try {
             setupShadowViewport();
             MODELVIEW = new Matrix4f(createShadowModelView(sunPathRotation, intervalSize).last().pose());
             PROJECTION = GlMapShaderPackRenderer.shadowMatrix(halfPlaneLength,
-                    nearPlane < 0 ? -distance : nearPlane, farPlane < 0 ? distance : farPlane, fov);
+                    Mth.equal(nearPlane, -1.0f) ? -distance : nearPlane,
+                    Mth.equal(farPlane, -1.0f) ? distance : farPlane, fov);
             MapPackTarget.shadowMatrices(MODELVIEW, PROJECTION);
             if (shouldRenderTerrain) map.draw(MODELVIEW, PROJECTION, false);
             earth$stages.copyOpaqueDepth();

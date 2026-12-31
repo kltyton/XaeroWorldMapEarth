@@ -6,11 +6,23 @@ It turns your flat map into 3D terrain using Minecraft's block models and your c
 
 ![The isometric world map with Earth Shaders enabled](https://raw.githubusercontent.com/kltyton/XaeroWorldMapEarth/b5a71d3e39ed74b1ef4a3f1adfa527835d2dcf56/publishing/curseforge/gallery/screenshots/07-shader-isometric.jpg)
 
+## New in 0.1.5
+
+Zoom out to see coastlines, mountains and forests beyond the area you have explored. In single-player, Earth reads existing terrain from your save in the background. Where no terrain has been saved, it can estimate the landscape from the local Overworld seed. This preview never generates chunks or supplies navigation data. On multiplayer servers, the map stays within the data available to your client.
+
+![A whole-world overview with terrain estimated from the local seed](https://raw.githubusercontent.com/kltyton/XaeroWorldMapEarth/v0.1.5/publishing/curseforge/gallery/screenshots/10-world-overview.png)
+
+The map adjusts detail as you zoom. Nearby terrain takes priority, and the preview blends into the edges of saved areas. Earth Shaders prepares terrain programs when you select a pack. Detailed terrain uses the pack, while the distant preview uses simpler lighting that follows the time of day and weather.
+
+![Forest and river with Earth Shaders enabled](https://raw.githubusercontent.com/kltyton/XaeroWorldMapEarth/v0.1.5/publishing/curseforge/gallery/screenshots/11-shader-forest.png)
+
+Both background reading and seed previews are on by default. Set `automaticSavedTerrain` or `seedTerrainPreview` to `false` in the client configuration to turn either one off.
+
 ## Features
 
 ### 3D terrain and detail modes
 
-Explore valleys, tree canopies, cave openings, builds and translucent water. Unexplored areas fade into fog. Switch between **Detail** and **Fast** terrain modes. Earth saves terrain to disk for faster revisits, and in singleplayer you can enable background loading of nearby terrain that has already been generated.
+Explore valleys, tree canopies, cave openings, builds and translucent water. Switch between **Detail** and **Fast** terrain modes. Where no data or preview is available, the map fades into fog.
 
 ### Three camera views
 
@@ -72,8 +84,6 @@ Install the file for your Minecraft version and loader on the client. Install [X
 
 | Minecraft | Loaders | Java |
 | --- | --- | --- |
-| 1.18.2 | Forge | 17 |
-| 1.19.2 | Forge | 17 |
 | 1.20.1 | Forge, Fabric | 17 |
 | 1.21.1 | NeoForge, Fabric | 21 |
 | 26.1.2 | NeoForge, Fabric | 25 |
@@ -85,6 +95,8 @@ Install the file for your Minecraft version and loader on the client. Install [X
 - [x3d 地图](https://www.mcmod.cn/class/27555.html)
 
 I only learned about these projects from friends who helped test Earth. I developed Earth independently, without copying or using those projects as references.
+
+Forge 1.18.2 and 1.19.2 are available in the older 0.1.4+hotfix release.
 
 ## Author and links
 

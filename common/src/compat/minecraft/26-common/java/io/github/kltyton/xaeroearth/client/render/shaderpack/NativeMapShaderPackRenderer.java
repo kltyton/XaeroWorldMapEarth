@@ -155,6 +155,11 @@ public final class NativeMapShaderPackRenderer implements AutoCloseable {
         }
     }
 
+    public void prepare(RenderTarget target, MapCamera camera, Matrix4f projection) {
+        render(target, camera, projection, List.of(), List.of(), Set.of(), Set.of(), List.of(), List.of(),
+                null, null, null, null);
+    }
+
     public Result render(RenderTarget destination, MapCamera camera, Matrix4f projection,
                           List<Draw> draws, List<Draw> casters, Set<Draw> solids, Set<Draw> contained,
                           List<Draw> sources, List<ProjectedTileIndex.Mesh> meshes,
@@ -176,7 +181,7 @@ public final class NativeMapShaderPackRenderer implements AutoCloseable {
                 rejected = null;
                 return Result.NONE;
             }
-            if (draws.isEmpty()) return Result.NONE;
+            if (draws.isEmpty() && desired.equals(selection) && pipeline != null && level == minecraft.level) return Result.NONE;
             if (desired.equals(rejected)) return Result.NONE;
             var region = MapPackRegion.of(camera, destination.width, destination.height);
             var packView = region.camera();
@@ -244,6 +249,7 @@ public final class NativeMapShaderPackRenderer implements AutoCloseable {
                         vertices.materials(ids);
                     } finally { MemoryUtil.memFree(ids); }
                 }
+                if (draws.isEmpty()) return Result.NONE;
                 var batch = MapPackDraws.select(draws, solids, contained, partial);
                 if (batch.terrain().isEmpty()) return Result.NONE;
                 var casterBatch = batch.withShadowCasters(casters, solids, contained, partial);

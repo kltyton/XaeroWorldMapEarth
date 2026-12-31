@@ -20,8 +20,8 @@ public final class SurfacePatches {
             }
             for (int dz = 0; dz < span; dz++)
                 occupied.set(root + dz * width, root + dz * width + span);
-            // The highest texel index is 1024 * 1024 - 1. Four bits still fit exactly in an R32F texel.
-            patches.add((root << 4) | Integer.numberOfTrailingZeros(span));
+            // A span of 1..16 uses three exponent bits, leaving 21 exact index bits in R32F.
+            patches.add((root << 3) | Integer.numberOfTrailingZeros(span));
         }
         return patches.toIntArray();
     }

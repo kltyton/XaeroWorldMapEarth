@@ -1,0 +1,68 @@
+import java.nio.charset.StandardCharsets
+import java.nio.file.FileSystems
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.StandardCopyOption
+import java.security.MessageDigest
+import java.util.zip.ZipFile
+
+// Only the unsigned Windows library shipped in KltytonUI 1.3.2.4 has been reviewed.
+// Its six NUL-terminated diagnostic strings are in read-only data. Keep addresses,
+// executable sections and all other resources intact, including custom KUI builds.
+def shortenDiagnostics = { byte[] bytes ->
+    def sha = { MessageDigest.getInstance('SHA-256').digest(bytes).encodeHex().toString() }
+    if (sha() != 'e23404edb76e34e1c587f15ee70d1ea02b774dce8ced99c5a0aa9ca0eaa44ade') return false
+    def text = new String(bytes, StandardCharsets.ISO_8859_1)
+    def paths = text =~ /[A-Z]:\\[ -~]+(?=\x00)/
+    while (paths.find()) {
+        String path = paths.group()
+        int start = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1
+        byte[] name = path.substring(start).getBytes(StandardCharsets.US_ASCII)
+        Arrays.fill(bytes, paths.start(), paths.end(), (byte) 0)
+        System.arraycopy(name, 0, bytes, paths.start(), name.length)
+    }
+    if (sha() != '00bca4da21aaf081cb9d5be3294345c3860ffe2c13ba0d78420ecc330a86da25') {
+        throw new GradleException('Unexpected WebView diagnostic string layout')
+    }
+    true
+}
+
+def checkUnsigned = { ZipFile jar ->
+    if (jar.entries().any { it.name ==~ /(?i)META-INF\/(?:[^\/]+\.(?:SF|RSA|DSA|EC)|SIG-.+)/ }) {
+        throw new GradleException('Cannot change a signed JAR')
+    }
+}
+
+def replaceEntry = { File jar, String entry, byte[] bytes ->
+    FileSystems.newFileSystem(jar.toPath(), [:]).withCloseable { fs ->
+        Path path = fs.getPath(entry)
+        def timestamp = Files.getLastModifiedTime(path)
+        Files.write(path, bytes)
+        Files.setLastModifiedTime(path, timestamp)
+    }
+}
+
+ext.shortenWebViewPaths = { File artifact, File work ->
+    def dll = 'assets/kltytonui/native/windows-x64/kltytonui_webview.dll'
+    def nested = new File(work, 'embedded-kui.jar')
+    String entry = new ZipFile(artifact).withCloseable { outer ->
+        def kui = outer.entries().find { it.name ==~ /(?i)META-INF\/jar(?:s|jar)\/KltytonUI-[^\/]+\.jar/ }
+        if (!kui) return null
+        outer.getInputStream(kui).withCloseable {
+            Files.copy(it, nested.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        }
+        byte[] cleaned = new ZipFile(nested).withCloseable { inner ->
+            def nativeEntry = inner.getEntry(dll)
+            if (!nativeEntry) return null
+            byte[] bytes = inner.getInputStream(nativeEntry).withCloseable { it.bytes }
+            if (!shortenDiagnostics(bytes)) return null
+            checkUnsigned(inner)
+            bytes
+        }
+        if (!cleaned) return null
+        checkUnsigned(outer)
+        replaceEntry(nested, dll, cleaned)
+        kui.name
+    }
+    if (entry) replaceEntry(artifact, entry, nested.bytes)
+}

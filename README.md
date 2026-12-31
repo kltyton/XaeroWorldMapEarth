@@ -1,12 +1,26 @@
 # Xaero's World Map: Earth
 
-**3D terrain, three camera views and an Ore-style interface for Xaero's World Map.**
+**Explore terrain in 3D, from a single building to a whole-world overview.**
 
 [Download](https://github.com/kltyton/XaeroWorldMapEarth/releases/latest) · [中文介绍](publishing/curseforge/text/zh_cn.md) · [Report an issue](https://github.com/kltyton/XaeroWorldMapEarth/issues)
 
 Earth is a client-side addon for Xaero's World Map. Explore your world in 3D with Minecraft block models and resource-pack textures, switch between isometric, top-down and street views, and keep using your Xaero maps and waypoints.
 
 ![Isometric view of cherry groves, snowy mountains and a lake](publishing/curseforge/gallery/screenshots/01-isometric-overview.png)
+
+## Whole-world view in 0.1.5
+
+Open the world map and zoom with the wheel. The same view extends beyond the normal zoom range in isometric, top-down and free view. Earth prioritizes the visible terrain and keeps the HUD and the game world's render distance independent.
+
+In a private single-player world, Earth automatically reads the visible parts of existing saves in the background. This preserves actual terrain changes and builds. In unknown areas of a standard Overworld it previews approximate landforms and biomes using the local world's seeded climate sampler. Actual observations and saved terrain take priority. Previews are display-only and cannot supply navigation targets. Earth never requests chunk generation or loads chunks into the game for the preview.
+
+Both options are enabled by default. To opt out, set `automaticSavedTerrain` or `seedTerrainPreview` to `false` in the client configuration. On multiplayer servers Earth uses only records available to the client. Unavailable areas retain fog.
+
+![Coastlines, mountain ranges and forests at world scale](publishing/curseforge/gallery/screenshots/10-world-overview.png)
+
+Zoom in to bring out finer terrain around your focus. At the edge of recorded terrain, the preview adapts to nearby heights and colors. Detailed meshes use the selected shader pack when Earth Shaders is enabled. Distant preview terrain follows daylight and weather with simpler lighting.
+
+![Earth Shaders over a forest and river](publishing/curseforge/gallery/screenshots/11-shader-forest.png)
 
 ## Download and installation
 
@@ -20,9 +34,9 @@ Download the JAR for your Minecraft version and loader, then place it in your cl
 
 **Optional:** [Xaero's Minimap](https://www.curseforge.com/minecraft/mc-mods/xaeros-minimap) adds entity models to the map, using its radar filters and server permissions.
 
-The 0.1.4+hotfix downloads below bundle KltytonUI 1.3.2.1 and its NeonJS runtime.
+Version 0.1.5 bundles KltytonUI 1.3.2.4. Forge 1.18.2 and 1.19.2 remain on [0.1.4+hotfix](https://github.com/kltyton/XaeroWorldMapEarth/releases/tag/v0.1.4%2Bhotfix), which accepts servers without KltytonUI.
 
-The current source limits detailed block geometry around the active focus according to zoom and the configured radius. Distant terrain uses Xaero's coarser mapped heights and colors. In surface mode, Earth starts with sections around the heightmap and follows exposed air into deeper sections at cave openings and overhangs. Set `isometricDetailDistance` between 64 and 1536 to change the maximum radius.
+Earth limits detailed block geometry around the active focus according to zoom and the configured radius. Distant terrain uses Xaero's coarser mapped heights and colors. In surface mode, Earth starts with sections around the heightmap and follows exposed air into deeper sections at cave openings and overhangs. Set `isometricDetailDistance` between 64 and 2048 blocks to change the maximum radius. New configurations default to 768 blocks. Existing settings are preserved. Fast mode keeps its 192-block cap. The client schedules nearby tiles first and reuses indexed quad geometry for detailed terrain.
 
 Earth terrain is enabled by default in Xaero's framebuffer minimap. Set `minimap3d=false` to use Xaero's original terrain. The minimap follows the saved world-map view and isometric pitch. Middle-drag rotates the isometric or top-down map and Earth saves each view's angle. Double-click **Isometric** to restore its default angle. With Xaero's north lock enabled, the minimap also follows the saved world-map yaw. With north lock disabled, Xaero aligns it with the player. Free-view rotation and movement last until you leave free view or close the world map. Xaero's terrain fills the minimap while Earth terrain is loading.
 
@@ -39,20 +53,20 @@ TerrainScan.setProfile(4, 24, 10, 5, 28, 36, 1.45, 360);
 
 With a CompanionCall build that provides its map API, the world map shows controllable companions tracked by the client in the current dimension. Click a portrait to select it, Shift-click to change the selection, or Shift-drag on the map to select companions in a rectangle. Click mapped ground to send up to 32 selected companions there. CompanionCall authorizes and moves the companions on the server. The integration applies to the eight shared Minecraft and loader targets. Forge 1.18.2 and 1.19.2 have player navigation only.
 
-### Version 0.1.4+hotfix
+### Version 0.1.5
 
 | Minecraft | Loader | Java | Download |
 | --- | --- | --- | --- |
 | 1.18.2 | Forge | 17 | [forge-1.18.2](https://github.com/kltyton/XaeroWorldMapEarth/releases/download/v0.1.4%2Bhotfix/xaero-world-map-earth-forge-1.18.2-0.1.4%2Bhotfix.jar) |
 | 1.19.2 | Forge | 17 | [forge-1.19.2](https://github.com/kltyton/XaeroWorldMapEarth/releases/download/v0.1.4%2Bhotfix/xaero-world-map-earth-forge-1.19.2-0.1.4%2Bhotfix.jar) |
-| 1.20.1 | Forge | 17 | [forge-1.20.1](https://github.com/kltyton/XaeroWorldMapEarth/releases/download/v0.1.4%2Bhotfix/xaero-world-map-earth-forge-1.20.1-0.1.4%2Bhotfix.jar) |
-| 1.20.1 | Fabric | 17 | [fabric-1.20.1](https://github.com/kltyton/XaeroWorldMapEarth/releases/download/v0.1.4%2Bhotfix/xaero-world-map-earth-fabric-1.20.1-0.1.4%2Bhotfix.jar) |
-| 1.21.1 | Fabric | 21 | [fabric-1.21.1](https://github.com/kltyton/XaeroWorldMapEarth/releases/download/v0.1.4%2Bhotfix/xaero-world-map-earth-fabric-1.21.1-0.1.4%2Bhotfix.jar) |
-| 1.21.1 | NeoForge | 21 | [neoforge-1.21.1](https://github.com/kltyton/XaeroWorldMapEarth/releases/download/v0.1.4%2Bhotfix/xaero-world-map-earth-neoforge-1.21.1-0.1.4%2Bhotfix.jar) |
-| 26.1.2 | Fabric | 25 | [fabric-26.1.2](https://github.com/kltyton/XaeroWorldMapEarth/releases/download/v0.1.4%2Bhotfix/xaero-world-map-earth-fabric-26.1.2-0.1.4%2Bhotfix.jar) |
-| 26.1.2 | NeoForge | 25 | [neoforge-26.1.2](https://github.com/kltyton/XaeroWorldMapEarth/releases/download/v0.1.4%2Bhotfix/xaero-world-map-earth-neoforge-26.1.2-0.1.4%2Bhotfix.jar) |
-| 26.2 | NeoForge | 25 | [neoforge-26.2](https://github.com/kltyton/XaeroWorldMapEarth/releases/download/v0.1.4%2Bhotfix/xaero-world-map-earth-neoforge-26.2-0.1.4%2Bhotfix.jar) |
-| 26.2 | Fabric | 25 | [fabric-26.2](https://github.com/kltyton/XaeroWorldMapEarth/releases/download/v0.1.4%2Bhotfix/xaero-world-map-earth-fabric-26.2-0.1.4%2Bhotfix.jar) |
+| 1.20.1 | Forge | 17 | [forge-1.20.1](https://github.com/kltyton/XaeroWorldMapEarth/releases/download/v0.1.5/xaero-world-map-earth-forge-1.20.1-0.1.5.jar) |
+| 1.20.1 | Fabric | 17 | [fabric-1.20.1](https://github.com/kltyton/XaeroWorldMapEarth/releases/download/v0.1.5/xaero-world-map-earth-fabric-1.20.1-0.1.5.jar) |
+| 1.21.1 | Fabric | 21 | [fabric-1.21.1](https://github.com/kltyton/XaeroWorldMapEarth/releases/download/v0.1.5/xaero-world-map-earth-fabric-1.21.1-0.1.5.jar) |
+| 1.21.1 | NeoForge | 21 | [neoforge-1.21.1](https://github.com/kltyton/XaeroWorldMapEarth/releases/download/v0.1.5/xaero-world-map-earth-neoforge-1.21.1-0.1.5.jar) |
+| 26.1.2 | Fabric | 25 | [fabric-26.1.2](https://github.com/kltyton/XaeroWorldMapEarth/releases/download/v0.1.5/xaero-world-map-earth-fabric-26.1.2-0.1.5.jar) |
+| 26.1.2 | NeoForge | 25 | [neoforge-26.1.2](https://github.com/kltyton/XaeroWorldMapEarth/releases/download/v0.1.5/xaero-world-map-earth-neoforge-26.1.2-0.1.5.jar) |
+| 26.2 | NeoForge | 25 | [neoforge-26.2](https://github.com/kltyton/XaeroWorldMapEarth/releases/download/v0.1.5/xaero-world-map-earth-neoforge-26.2-0.1.5.jar) |
+| 26.2 | Fabric | 25 | [fabric-26.2](https://github.com/kltyton/XaeroWorldMapEarth/releases/download/v0.1.5/xaero-world-map-earth-fabric-26.2-0.1.5.jar) |
 
 ## Features
 
@@ -93,7 +107,7 @@ flowchart LR
     Main[common/src/main] --> Common[:common module]
     Compat[common/src/compat] --> Common
     SDK[Target Minecraft and Loader SDK] --> Common
-    Common --> Targets[Ten independent targets]
+    Common --> Targets[Eight maintained targets]
     Common --> Models[IDE source root models]
     Models --> IDE[Matching source root SDKs]
     Root[Root Gradle tasks] --> Targets
@@ -115,7 +129,7 @@ The root Gradle project provides `listTargets`, `select_<target>`, `build_<targe
 
 All target tasks beginning with `publish` verify the production JAR before publishing. The project keeps its KUI path forwarding, client-only metadata and bundled-library checks. `createProject` offers Groovy and Kotlin DSL; this project continues to use `temple_build_dsl=groovy`.
 
-Import the root project in IDEA with the KltytonTemple extension to link all ten independent targets. Selection controls the root task aliases and the SDK used to edit shared `common` sources. With extension 1.6.0, reload all target Gradle models to assign the other compatibility directories to matching SDK modules. The extension keeps matching Gradle JDKs and removes associations for deleted targets. Each physical source or resource directory has one owner. Schema 2 source models include build input fingerprints and the production source inventory; `verifySourceLayout` checks them without rebuilding or synchronizing. The models use the actual target directory IDs and remain under `common/.gradle/contexts`.
+Import the root project in IDEA with the KltytonTemple extension to link all eight maintained targets. Selection controls the root task aliases and the SDK used to edit shared `common` sources. With extension 1.6.0, reload all target Gradle models to assign the other compatibility directories to matching SDK modules. The extension keeps matching Gradle JDKs and removes associations for deleted targets. Each physical source or resource directory has one owner. Schema 2 source models include build input fingerprints and the production source inventory; `verifySourceLayout` checks them without rebuilding or synchronizing. The models use the actual target directory IDs and remain under `common/.gradle/contexts`.
 
 Both project creation forms offer a default editing target from the selected matrix. Existing projects keep their root `temple_default_target` and any local `.temple/active-target` selection.
 

@@ -14,7 +14,7 @@ import org.lwjgl.opengl.GL32;
 import org.lwjgl.system.MemoryUtil;
 
 final class MapTextureReadback implements AutoCloseable {
-    static final int SURFACE_TEXELS = 1024 * 1024;
+    static final int SURFACE_TEXELS = 2 * 1024 * 1024;
     private static final int BYTES = 64 * 64 * 4;
     private record Transfer(int buffer, long fence, Consumer<byte[]> complete, Runnable done) { }
     private final ArrayDeque<Transfer> pending = new ArrayDeque<>();
