@@ -64,7 +64,7 @@ public final class NativeProjectedTerrain implements AutoCloseable {
             if (pending.get() >= MAX_PENDING) return Optional.empty();
             pending.incrementAndGet();
             try {
-                var transfer = readback.submit(image, allocation, storage);
+                var transfer = readback.submit(image, allocation);
                 transfer.whenComplete((ignored, failure) -> pending.decrementAndGet());
                 return Optional.of(transfer);
             } catch (RuntimeException | Error failure) {

@@ -6,10 +6,9 @@ import com.mojang.blaze3d.textures.GpuTexture;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.Executor;
 import net.minecraft.client.Minecraft;
 
-/** Reads 26.1 color attachments asynchronously, then converts their data off the render thread. */
+/** Transfers native attachments asynchronously. The tile store schedules disk writes. */
 public final class NativeProjectedTileReadback {
     private static final int PIXELS = ProjectedGrid.IMAGE_PIXELS * ProjectedGrid.IMAGE_PIXELS;
     private static final int BYTES = PIXELS * 4;
@@ -41,7 +40,7 @@ public final class NativeProjectedTileReadback {
 
     /** Takes ownership of the staging buffers and returns the image to the caller on completion. */
     public CompletableFuture<ProjectedTileStore.Image> submit(NativeProjectedTileBaker.Tile tile,
-                                                              Staging staging, Executor storage) {
+                                                              Staging staging) {
         if (!Minecraft.getInstance().isSameThread())
             throw new IllegalStateException("Projected readback submission requires the client thread");
         var result = new Result();
@@ -61,17 +60,12 @@ public final class NativeProjectedTileReadback {
                 result.completeExceptionally(failure);
                 return;
             }
+            // All three GPU copies have finished. Only hand over ownership here.
+            // The scene can have closed while the GPU was busy, so never enqueue
+            // a completion task on its storage pool. The owner checks validity.
             try {
-                storage.execute(() -> {
-                    try {
-                        var image = staging.finish();
-                        if (!result.complete(image)) image.close();
-                    } catch (RuntimeException | Error error) {
-                        staging.close();
-                        result.completeExceptionally(error);
-                        if (error instanceof Error fatal) throw fatal;
-                    }
-                });
+                var image = staging.finish();
+                if (!result.complete(image)) image.close();
             } catch (RuntimeException | Error error) {
                 staging.close();
                 result.completeExceptionally(error);

@@ -4,7 +4,7 @@
 uniform sampler2D SurfaceColor;
 uniform sampler2D SurfaceHeight;
 uniform sampler2D Coverage;
-layout(std140) uniform SurfaceParams { vec4 Grid; vec4 CoverageRegion; vec4 SurfaceOrigin; vec4 SurfaceExtra; vec4 SunLight; };
+layout(std140) uniform SurfaceParams { vec4 Grid; vec4 CoverageRegion; vec4 SurfaceOrigin; vec4 SurfaceExtra; vec4 SunLight; vec4 SurfaceView; };
 out vec3 localPosition;
 flat out ivec2 outlineCell;
 out float outlineDepth;

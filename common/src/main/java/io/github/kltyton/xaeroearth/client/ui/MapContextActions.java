@@ -19,6 +19,8 @@ public final class MapContextActions {
         MapRuler.addOptions(map, options);
         MapAnnotations.addOptions(map, options);
         toggle(map, options, "quality", EarthPreferences.FAST_TERRAIN.get(), value -> EarthPreferences.FAST_TERRAIN.set(value));
+        toggle(map, options, "focus", EarthPreferences.MINIATURE_FOCUS.get(), EarthPreferences.MINIATURE_FOCUS::set);
+        toggle(map, options, "live", EarthPreferences.LIVE_ENTITIES.get(), EarthPreferences.LIVE_ENTITIES::set);
     }
 
     private static void toggle(GuiMap map, List<RightClickOption> options, String key, boolean current,

@@ -1,5 +1,6 @@
 package io.github.kltyton.xaeroearth.client.chunkmap;
 
+import io.github.kltyton.xaeroearth.client.EarthPreferences;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.logging.LogUtils;
@@ -181,7 +182,7 @@ public final class NativeTerrainScene extends TerrainPlatform implements AutoClo
                 : projectionImagesAvailable(camera, source, scope) ? GeometryMode.PROJECTED : GeometryMode.NORMAL;
         boolean modeChanged = geometryMode != mode;
         discardOtherGeometryMode(mode);
-        boolean settled = mode != GeometryMode.NORMAL && settledProjection(camera, target, now);
+        boolean settled = !masks.isEmpty() && mode != GeometryMode.NORMAL && settledProjection(camera, target, now);
         boolean cacheView = mode == GeometryMode.PROJECTED && settled;
         boolean cachePack = mode == GeometryMode.SHADER && settled && !camera.mode().equals("street");
         var imageGrid = cacheView || cachePack ? new ProjectedGrid(camera, target.width, target.height) : null;
@@ -194,11 +195,11 @@ public final class NativeTerrainScene extends TerrainPlatform implements AutoClo
                 ? TerrainDetail.radius(camera.pixelsPerBlock(), Double.POSITIVE_INFINITY)
                 : TerrainDetail.drawRadius(camera, Minecraft.getInstance().getWindow().getGuiScale());
         double provisionalRadius = TerrainDetail.provisionalRadius(camera.pixelsPerBlock(), Double.POSITIVE_INFINITY);
-        if (source != null) for (var mapped : masks.entrySet()) {
+        if (source != null && detailRadius > 0) for (var mapped : masks.entrySet()) {
             var tile = mapped.getKey();
             int previousMask = coverageMasks.getOrDefault(tile, 0);
             double radius = previousMask != 0 ? detailRadius + 12 : detailRadius;
-            if (detailRadius <= 0 || !TerrainDetail.intersects(camera.x(), camera.z(), radius, tile.x() * 32.0, tile.z() * 32.0, 32)) continue;
+            if (!TerrainDetail.intersects(camera.x(), camera.z(), radius, tile.x() * 32.0, tile.z() * 32.0, 32)) continue;
             int renderMask = mapped.getValue();
             if (!TerrainDetail.intersects(camera.x(), camera.z(), provisionalRadius + 12,
                     tile.x() * 32.0, tile.z() * 32.0, 32))
@@ -488,8 +489,9 @@ public final class NativeTerrainScene extends TerrainPlatform implements AutoClo
         frameEdge = surfaceDrawn && softenBoundary && displayed != null && displayed.boundary().length != 0
                 && !underground && !preserveBackground && !camera.mode().equals("street")
                 && io.github.kltyton.xaeroearth.client.EarthPreferences.UNEXPLORED_FOG.get();
-        drawOpaqueTerrain(target, camera, frameDraws, casters, solids, contained, projectionDraws, projectionMeshes,
-                source, scope, brightness, coverageX, coverageZ, mode == GeometryMode.SHADER);
+        if (!frameDraws.isEmpty() || !projectionMeshes.isEmpty() || !casters.isEmpty())
+            drawOpaqueTerrain(target, camera, frameDraws, casters, solids, contained, projectionDraws, projectionMeshes,
+                    source, scope, brightness, coverageX, coverageZ, mode == GeometryMode.SHADER);
         // Fog occupies the same untouched pixels as XaeroPlus's transparent background.
         if (!preserveBackground && io.github.kltyton.xaeroearth.client.EarthPreferences.UNEXPLORED_FOG.get())
             drawFog(target, camera, underground);
@@ -543,6 +545,7 @@ public final class NativeTerrainScene extends TerrainPlatform implements AutoClo
         try {
             if (!frameContraptionBlocks.isEmpty()) drawContraptionBlocks(frameTarget, frameCamera, frameContraptionBlocks);
             drawTransparentTerrain(frameTarget, frameCamera, frameDraws);
+            if (!frameCamera.minimap() && EarthPreferences.MINIATURE_FOCUS.get()) drawFocus(frameTarget, frameCamera);
             var drawings = xaeroPlus.project(scope, frameCamera, data, this);
             drawHighlights(frameTarget, frameCamera, data.nativeHighlights(this), xaeroPlus.highlights());
             if (frameEdge) drawExploredBoundary(frameTarget, frameCamera);

@@ -12,6 +12,8 @@ public final class EarthPreferences {
     public static final ModConfigSpec.EnumValue<View> VIEW;
     public static final ModConfigSpec.IntValue ISOMETRIC_DETAIL_DISTANCE;
     public static final ModConfigSpec.BooleanValue FAST_TERRAIN;
+    public static final ModConfigSpec.BooleanValue LIVE_ENTITIES;
+    public static final ModConfigSpec.BooleanValue MINIATURE_FOCUS;
     public static final ModConfigSpec.BooleanValue SHADER_PACK;
     public static final ModConfigSpec.BooleanValue AUTOMATIC_SAVED_TERRAIN;
     public static final ModConfigSpec.BooleanValue SEED_TERRAIN_PREVIEW;
@@ -37,6 +39,8 @@ public final class EarthPreferences {
                 .defineInRange("isometricDetailDistance", TerrainWindow.DEFAULT_RADIUS, 64, TerrainWindow.MAX_RADIUS);
         FAST_TERRAIN = builder.comment("Use smaller high-detail terrain bounds and lower resolution far terrain in Earth.")
                 .define("fastTerrain", false);
+        LIVE_ENTITIES = builder.define("liveEntities", false);
+        MINIATURE_FOCUS = builder.define("miniatureFocus", false);
         SHADER_PACK = builder.comment("Use a compatible Iris/Oculus shader pack for Earth map terrain.")
                 .define("mapShaderPack", false);
         AUTOMATIC_SAVED_TERRAIN = builder.comment("Show already generated local terrain automatically on the world map. Never generates new chunks.")

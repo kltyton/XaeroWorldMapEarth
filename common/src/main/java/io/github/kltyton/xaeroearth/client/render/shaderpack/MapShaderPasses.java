@@ -29,8 +29,17 @@ public final class MapShaderPasses<T> {
 
     public void release() {
         if (--owners != 0) return;
-        if (fullscreen != null) release.accept(fullscreen);
-        if (hud != null) release.accept(hud);
+        reset();
+    }
+
+    /** A pack reload destroys Iris' world targets but does not close either map. */
+    public void reset() {
+        T oldMap = fullscreen, oldHud = hud;
         fullscreen = hud = null;
+        try {
+            if (oldMap != null) release.accept(oldMap);
+        } finally {
+            if (oldHud != null) release.accept(oldHud);
+        }
     }
 }

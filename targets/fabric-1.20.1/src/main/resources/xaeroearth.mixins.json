@@ -32,6 +32,8 @@
     "GuiTexturedButtonMixin",
     "AbstractSliderButtonAccess",
     "AbstractSliderButtonMixin",
+    "LiveMapPauseMixin",
+    "NavigationWorldRenderMixin",
     "GuiMapEntityIndicatorMixin",
     "TrackedPlayerEntityIndicatorMixin",
     "MinimapRadarEntityMixin",

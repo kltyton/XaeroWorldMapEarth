@@ -97,9 +97,10 @@ public final class MapEntityLayer {
             if (fog == null) fog = new FogRenderer();
             Matrix4f view = camera.viewMatrix();
             boolean zeroToOne = RenderSystem.getDevice().isZZeroToOne();
-            Matrix4f projection = camera.nativeForwardProjectionMatrix(zeroToOne);
+            Matrix4f projection = indicatorsOnly ? EntityMapGeometry.badgeProjection(camera, zeroToOne, false)
+                    : camera.nativeForwardProjectionMatrix(zeroToOne);
             RenderSystem.setProjectionMatrix(projectionBuffer.getBuffer(projection),
-                    camera.mode().equals("street") ? ProjectionType.PERSPECTIVE : ProjectionType.ORTHOGRAPHIC);
+                    !indicatorsOnly && camera.mode().equals("street") ? ProjectionType.PERSPECTIVE : ProjectionType.ORTHOGRAPHIC);
             modelView.identity();
             RenderSystem.setShaderFog(fog.getBuffer(FogRenderer.FogMode.NONE));
             minecraft.gameRenderer.getLighting().setupFor(Lighting.Entry.LEVEL);
@@ -140,7 +141,7 @@ public final class MapEntityLayer {
                 if (!visible(camera, model)) continue;
                 if (EntityMapGeometry.containsEye(camera, cameraState.pos.x, cameraState.pos.y, cameraState.pos.z, model.x(), model.y(), model.z(), model.state().boundingBoxWidth, model.state().boundingBoxHeight)) continue;
                 PoseStack pose = new PoseStack();
-                pose.mulPose(view);
+                if (!indicatorsOnly) pose.mulPose(view);
                 double dx = model.x() - camera.x(), dy = model.y() - camera.y(), dz = model.z() - camera.z();
                 model.state().distanceToCameraSq = cameraState.pos.distanceToSqr(model.x(), model.y(), model.z());
                 if (!indicatorsOnly) {
@@ -151,10 +152,10 @@ public final class MapEntityLayer {
                 var renderOffset = dispatcher.getRenderer(model.state()).getRenderOffset(model.state());
                 double headX = model.x() + renderOffset.x(), headZ = model.z() + renderOffset.z();
                 double headY = model.y() + renderOffset.y() + model.state().boundingBoxHeight + 0.35;
-                float headScale = EntityMapGeometry.headScale(camera, orientation, headX, headY, headZ);
-                if (headScale == 0) continue;
-                pose.translate(headX - camera.x(), headY - camera.y(), headZ - camera.z());
-                pose.mulPose(orientation);
+                var badge = EntityMapGeometry.badge(camera, headX, headY, headZ);
+                if (badge == null) continue;
+                float headScale = badge.z;
+                pose.translate(badge.x, badge.y, -64);
                 pose.mulPose(Axis.YP.rotationDegrees(180));
                 pose.mulPose(Axis.XP.rotationDegrees(-15));
                 pose.scale(-headScale, -headScale, headScale);

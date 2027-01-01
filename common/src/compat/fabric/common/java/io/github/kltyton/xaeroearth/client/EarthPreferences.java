@@ -26,6 +26,8 @@ public final class EarthPreferences {
             Math.max(64, Math.min(TerrainWindow.MAX_RADIUS,
                     Integer.parseInt(VALUES.getProperty("isometricDetailDistance", Integer.toString(TerrainWindow.DEFAULT_RADIUS))))));
     public static final AtomicBoolean FAST_TERRAIN = new AtomicBoolean(Boolean.parseBoolean(VALUES.getProperty("fastTerrain", "false")));
+    public static final AtomicBoolean LIVE_ENTITIES = new AtomicBoolean(Boolean.parseBoolean(VALUES.getProperty("liveEntities", "false")));
+    public static final AtomicBoolean MINIATURE_FOCUS = new AtomicBoolean(Boolean.parseBoolean(VALUES.getProperty("miniatureFocus", "false")));
     public static final AtomicBoolean SHADER_PACK = new AtomicBoolean(Boolean.parseBoolean(VALUES.getProperty("mapShaderPack", "false")));
     public static final AtomicBoolean AUTOMATIC_SAVED_TERRAIN = new AtomicBoolean(
             Boolean.parseBoolean(VALUES.getProperty("automaticSavedTerrain", "true")));
@@ -74,6 +76,8 @@ public final class EarthPreferences {
         VALUES.setProperty("topYaw", Double.toString(TOP_YAW.get()));
         VALUES.setProperty("isometricDetailDistance", Integer.toString(ISOMETRIC_DETAIL_DISTANCE.get()));
         VALUES.setProperty("fastTerrain", Boolean.toString(FAST_TERRAIN.get()));
+        VALUES.setProperty("liveEntities", Boolean.toString(LIVE_ENTITIES.get()));
+        VALUES.setProperty("miniatureFocus", Boolean.toString(MINIATURE_FOCUS.get()));
         VALUES.setProperty("mapShaderPack", Boolean.toString(SHADER_PACK.get()));
         VALUES.setProperty("seedTerrainPreview", Boolean.toString(SEED_TERRAIN_PREVIEW.get()));
         VALUES.setProperty("automaticSavedTerrain", Boolean.toString(AUTOMATIC_SAVED_TERRAIN.get()));

@@ -8,6 +8,7 @@ import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.blaze3d.pipeline.DepthStencilState;
 import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.pipeline.RenderTarget;
+import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.platform.CompareOp;
 import com.mojang.blaze3d.shaders.UniformType;
 import com.mojang.blaze3d.systems.RenderPass;
@@ -19,6 +20,18 @@ import java.util.Optional;
 
 final class MapFogPlatform {
     private static final Identifier EDGE_SHADER = Identifier.fromNamespaceAndPath("xaeroearth", "core/map_boundary");
+    static final RenderPipeline FOCUS = RenderPipeline.builder()
+            .withLocation(Identifier.fromNamespaceAndPath("xaeroearth", "map_focus"))
+            .withVertexShader(EDGE_SHADER)
+            .withFragmentShader(Identifier.fromNamespaceAndPath("xaeroearth", "core/map_focus")).withCull(false)
+            .withSampler("TerrainDepth").withSampler("SceneColor")
+            .withUniform("MapFocusParameters", UniformType.UNIFORM_BUFFER)
+            .withVertexFormat(DefaultVertexFormat.EMPTY, VertexFormat.Mode.TRIANGLES).build();
+
+    static TextureTarget focusTarget(RenderTarget target) {
+        return new TextureTarget("Earth miniature focus", target.width, target.height, false);
+    }
+
     static final RenderPipeline HIGHLIGHT = RenderPipeline.builder()
             .withLocation(Identifier.fromNamespaceAndPath("xaeroearth", "map_highlight"))
             .withVertexShader(EDGE_SHADER)

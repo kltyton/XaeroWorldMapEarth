@@ -1,5 +1,6 @@
 package io.github.kltyton.xaeroearth.client.chunkmap;
 
+import io.github.kltyton.xaeroearth.client.render.map.MapFocusRenderer;
 import io.github.kltyton.xaeroearth.client.render.shaderpack.MapPackTarget;
 import net.minecraft.client.multiplayer.ClientLevel;
 import io.github.kltyton.xaeroearth.client.render.shaderpack.MapPackLodTransition;
@@ -37,6 +38,14 @@ import com.mojang.blaze3d.platform.NativeImage;
 import java.util.function.IntSupplier;
 
 abstract class TerrainPlatform {
+    private final MapFocusRenderer focus = new MapFocusRenderer();
+
+    protected void drawFocus(RenderTarget target, MapCamera camera) {
+        focus.draw(target, delegate.depthTarget(), camera);
+    }
+
+    public static void releaseShaderPacks() { MAP_SHADERS.reset(); }
+
     private static final MapShaderPasses<GlMapShaderPackRenderer> MAP_SHADERS =
             new MapShaderPasses<>(GlMapShaderPackRenderer::new, GlMapShaderPackRenderer::close);
     private List<KuiNativeTerrainRenderer.Draw> unpackedTranslucent;
@@ -121,7 +130,7 @@ abstract class TerrainPlatform {
     }
 
     protected void closeAuxiliaryGeometry() {
-        MAP_SHADERS.release(); tileBake.close(); fog.close(); boundary.close(); highlights.close();
+        MAP_SHADERS.release(); tileBake.close(); fog.close(); focus.close(); boundary.close(); highlights.close();
         nativeHighlights.close();
         if (projected != null) projected.close();
     }

@@ -19,7 +19,10 @@ abstract class SurfaceTransfer<T> implements AutoCloseable {
 
     final void update(NativeTerrainScene.Surface next) {
         if (next == null) { reset(); return; }
-        if (pending != null && pending != next && disjoint(pending, next)) pending = null;
+        // Never finish uploading a local view after the camera has jumped to a
+        // continent (or vice versa). Adjacent levels still finish to avoid starvation.
+        if (pending != null && pending != next && (disjoint(pending, next)
+                || pending.step() * 4L < next.step() || next.step() * 4L < pending.step())) pending = null;
         if (pending == null) {
             if (visible == next) return;
             if (next.width() < 1 || next.depth() < 1 || next.step() < 1

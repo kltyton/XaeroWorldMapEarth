@@ -107,6 +107,7 @@ public final class NativeMapTerrain extends TerrainAccess {
     public static void finishTerrain(GuiMap map) {
         if (renderer == null || !transparentPending) return;
         try {
+            NativeMapEntityIndicators.drawLive(map);
             var processor = map.getMapProcessor();
             var scope = GuiMap.hiddenUI ? null : MapScope.selected(processor);
             renderer.drawTransparent(showsNavigation(map), MapAnnotations.surfaceMarks(scope),

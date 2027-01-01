@@ -78,8 +78,9 @@ final class SurfaceRenderer implements AutoCloseable {
         shader.matrix("ModelViewMat", camera.viewMatrix());
         var light = SurfaceLight.of(camera, packLighting);
         shader.vector("SunLight", light.east(), light.up(), light.rain(), light.enabled());
+        shader.vector("SurfaceView", light.viewX(), light.viewY(), light.viewZ(), light.waves());
         shader.vector("SurfaceExtra", 0, 0,
-                surface.boundary().length == 0 ? -1 : surface.x() & 65535L, surface.z() & 65535L);
+                surface.boundary().length == 0 ? -1 - (surface.x() & 65535L) : surface.x() & 65535L, surface.z() & 65535L);
         shader.vector("Grid", surface.width(), surface.depth(), surface.step(), brightness);
         shader.vector("CoverageRegion", (float) (camera.x() - coverageX * 16L), (float) (camera.z() - coverageZ * 16L), surface.patchCount(), surface.patchCount() + surface.outlineCount());
         shader.vector("SurfaceOrigin", (float) (surface.x() - camera.x()), (float) -camera.y(),

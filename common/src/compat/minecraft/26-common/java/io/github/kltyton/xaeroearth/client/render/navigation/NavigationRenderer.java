@@ -30,7 +30,16 @@ public final class NavigationRenderer {
     public static void draw(Matrix4fc view, Matrix4fc projection, Vec3 camera) {
         Minecraft minecraft = Minecraft.getInstance();
         TerrainScanRenderer.draw(minecraft, view, projection, camera);
-        drawTrace(NavigationRenderPlatform.mainTarget(minecraft), view, camera, 1);
+        if (NavigationTrace.vertices(minecraft.level) == 0) return;
+        if (mapProjection == null) mapProjection = new ProjectionMatrixBuffer("Earth navigation projection");
+        var previousProjection = RenderSystem.getProjectionMatrixBuffer();
+        var previousType = RenderSystem.getProjectionType();
+        try {
+            RenderSystem.setProjectionMatrix(mapProjection.getBuffer(new Matrix4f(projection)), ProjectionType.PERSPECTIVE);
+            drawTrace(NavigationRenderPlatform.mainTarget(minecraft), view, camera, 1);
+        } finally {
+            RenderSystem.setProjectionMatrix(previousProjection, previousType);
+        }
     }
 
     public static void drawMap(RenderTarget target, MapCamera camera) {

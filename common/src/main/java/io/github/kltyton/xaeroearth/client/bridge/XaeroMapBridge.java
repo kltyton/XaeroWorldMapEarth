@@ -98,7 +98,7 @@ public final class XaeroMapBridge implements AutoCloseable {
     private record Tile(Key key, int version, byte[] rgba, byte[] light, int[] heights, int[] unmapped,
                         boolean worldColors, WeakReference<RegionTexture<?>> identity,
                         List<PublishedHighlights.Chunk> highlights) { }
-    private record Request(Key key, int version, int[] heights, byte[] rgba, boolean worldColors,
+    private record Request(Key key, int version, int[] heights, byte[] rgba, boolean worldColors, boolean hasLight,
                            WeakReference<RegionTexture<?>> identity, List<PublishedHighlights.Chunk> highlights) { }
     private record PreparedTile(Tile tile, int minY, int maxY) { }
     private record HighlightView(long generation, long terrain, long detail, Bounds window) { }
@@ -517,6 +517,14 @@ public final class XaeroMapBridge implements AutoCloseable {
         if (models != current) {
             models = current; clearVisibleModels(); modelRevision = -1; mappedRevision = -1;
         }
+        // A continental view has no detailed draw candidates. Avoid a full traversal of
+        // every known tile on each wheel step. Force a fresh window on return to detail.
+        if (modelCamera != null && surface != null && scene != null && scene.cave == Integer.MAX_VALUE
+                && !modelCamera.minimap() && TerrainDetail.drawRadius(modelCamera,
+                        Minecraft.getInstance().getWindow().getGuiScale()) <= 0) {
+            if (modelWindow != null) { clearVisibleModels(); modelWindow = null; modelRevision = -1; }
+            return;
+        }
         if (models == null || viewport == null) {
             return;
         }
@@ -662,7 +670,7 @@ public final class XaeroMapBridge implements AutoCloseable {
             any |= height != 32767;
         }
         if (!any) {
-            result.add(new Request(key, version, heights, new byte[16384], true, new WeakReference<>(texture), List.of()));
+            result.add(new Request(key, version, heights, new byte[16384], true, false, new WeakReference<>(texture), List.of()));
             return;
         }
         // The leaf CPU buffer predates Xaero's registered chunk highlighters
@@ -673,6 +681,7 @@ public final class XaeroMapBridge implements AutoCloseable {
         var overlays = hasHighlights && texture instanceof PublishedHighlights.Texture published
                 ? published.earth$publishedHighlights() : List.<PublishedHighlights.Chunk>of();
         result.add(new Request(key, version, heights, rgba, highlighted || !hasHighlights,
+                rgba == null ? texture.getTextureHasLight() : texture.getBufferHasLight(),
                 new WeakReference<>(texture), overlays));
     }
 
@@ -740,14 +749,42 @@ public final class XaeroMapBridge implements AutoCloseable {
         preparing.clear();
     }
 
+    // Xaero's cached and newly drawn tiles can coexist with different light-byte
+    // layouts in a single region. Check the copied tile, never the pooled source.
+    // Unlit tiles must have a zero light lane. On lit tiles, require strong
+    // evidence against the standard layout and keep ambiguous colors intact.
+    private static boolean leadingLight(Request request, byte[] pixels) {
+        int samples = 0, firstZero = 0, lastZero = 0, lastOutsideLightLevels = 0;
+        for (int i = 0; i < request.heights.length; i++) {
+            if (request.heights[i] == 32767) continue;
+            int offset = i * 4;
+            int first = pixels[offset] & 255, last = pixels[offset + 3] & 255;
+            if (!request.hasLight && first != 0) return false;
+            if ((first | last | pixels[offset + 1] | pixels[offset + 2]) == 0) continue;
+            samples++;
+            if (first == 0) firstZero++;
+            if (last == 0) lastZero++;
+            if (last % 17 != 0) lastOutsideLightLevels++;
+            if (samples == 128 && firstZero < 32 && lastZero > 96) return false;
+        }
+        if (!request.hasLight) return samples > lastZero;
+        return samples >= 16 && firstZero * 4 >= samples * 3 && lastZero * 4 < samples
+                && lastOutsideLightLevels * 2 > samples;
+    }
+
     private static PreparedTile normalizeTile(Request request, byte[] rgba) {
         byte[] light = new byte[request.heights.length];
         int minY = Integer.MAX_VALUE, maxY = Integer.MIN_VALUE;
-        // Native leaf alpha stores block light; only an all-zero texel is unmapped.
+        boolean leading = leadingLight(request, rgba);
         for (int i = 0; i < request.heights.length; i++) {
             int pixel = i * 4;
-            light[i] = rgba[pixel + 3];
             boolean mapped = (rgba[pixel] | rgba[pixel + 1] | rgba[pixel + 2] | rgba[pixel + 3]) != 0;
+            light[i] = rgba[leading ? pixel : pixel + 3];
+            if (leading) {
+                rgba[pixel] = rgba[pixel + 1];
+                rgba[pixel + 1] = rgba[pixel + 2];
+                rgba[pixel + 2] = rgba[pixel + 3];
+            }
             rgba[pixel + 3] = (byte) (mapped && request.heights[i] != 32767 ? 255 : 0);
             if (rgba[pixel + 3] != 0) {
                 minY = Math.min(minY, request.heights[i]);

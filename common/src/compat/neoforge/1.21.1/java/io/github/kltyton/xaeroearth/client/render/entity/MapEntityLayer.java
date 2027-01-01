@@ -99,7 +99,8 @@ public final class MapEntityLayer {
             dispatcher.prepare(minecraft.level, VIEW, null);
             dispatcher.overrideCameraOrientation(orientation);
             dispatcher.setRenderHitBoxes(false);
-            RenderSystem.setProjectionMatrix(camera.projectionMatrix(), VertexSorting.DISTANCE_TO_ORIGIN);
+            RenderSystem.setProjectionMatrix(indicatorsOnly ? EntityMapGeometry.badgeProjection(camera, false, false)
+                    : camera.projectionMatrix(), VertexSorting.DISTANCE_TO_ORIGIN);
             modelView.identity();
             RenderSystem.applyModelViewMatrix();
             RenderSystem.setShaderFogStart(1_000_000);
@@ -130,7 +131,7 @@ public final class MapEntityLayer {
                 double eyeX = camera.x() + eye.x, eyeY = camera.y() + eye.y, eyeZ = camera.z() + eye.z;
                 if (EntityMapGeometry.containsEye(camera, eyeX, eyeY, eyeZ, model.x(), model.y(), model.z(), model.width(), model.height())) continue;
                 PoseStack pose = new PoseStack();
-                pose.mulPose(view);
+                if (!indicatorsOnly) pose.mulPose(view);
                 if (!indicatorsOnly) {
                     dispatcher.render(model.state(), model.x() - camera.x(), model.y() - camera.y(), model.z() - camera.z(),
                             model.state().getYRot(), model.partialTicks(), pose, buffers,
@@ -140,10 +141,10 @@ public final class MapEntityLayer {
                 if (!(model.state() instanceof AbstractClientPlayer player)) continue;
                 var offset = dispatcher.getRenderer(player).getRenderOffset(player, model.partialTicks());
                 double x = model.x() + offset.x, y = model.y() + offset.y + model.height() + 0.35, z = model.z() + offset.z;
-                float scale = EntityMapGeometry.headScale(camera, orientation, x, y, z);
-                if (scale == 0) continue;
-                pose.translate(x - camera.x(), y - camera.y(), z - camera.z());
-                pose.mulPose(orientation);
+                var badge = EntityMapGeometry.badge(camera, x, y, z);
+                if (badge == null) continue;
+                float scale = badge.z;
+                pose.translate(badge.x, badge.y, -64);
                 pose.mulPose(Axis.YP.rotationDegrees(180));
                 pose.mulPose(Axis.XP.rotationDegrees(-15));
                 pose.scale(-scale, -scale, scale);

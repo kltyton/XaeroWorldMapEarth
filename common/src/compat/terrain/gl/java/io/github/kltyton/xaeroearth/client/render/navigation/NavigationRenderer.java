@@ -26,7 +26,22 @@ public final class NavigationRenderer {
     private static ByteBuffer vertices;
     private static int vao, vbo;
 
+    private static final Matrix4f worldView = new Matrix4f(), worldProjection = new Matrix4f();
+    private static Vec3 worldCamera;
+
+    public static void beginWorld() { worldCamera = null; }
+
     public static void draw(Matrix4f view, Matrix4f projection, Vec3 camera) {
+        worldView.set(view);
+        worldProjection.set(projection);
+        worldCamera = camera;
+    }
+
+    public static void finishWorld() {
+        Vec3 camera = worldCamera;
+        worldCamera = null;
+        if (camera == null) return;
+        Matrix4f view = worldView, projection = worldProjection;
         Minecraft minecraft = Minecraft.getInstance();
         TerrainScanRenderer.draw(minecraft, view, projection, camera);
         drawTrace(minecraft.getMainRenderTarget(), null, view, projection, camera, 1);

@@ -15,6 +15,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.biome.Climate;
@@ -63,6 +64,10 @@ public final class SeedPreview implements AutoCloseable {
     private volatile Set<Key> wanted = Set.of();
     private MapFootprint planned;
     private long nextPlan;
+    private record Plan(List<Key> order, Set<Key> keys) { }
+    private CompletableFuture<Plan> pendingPlan;
+    private List<Tile> visibleTiles;
+    private boolean trimPending;
 
     public SeedPreview(Minecraft mc) {
         var server = mc.getSingleplayerServer();
@@ -85,19 +90,57 @@ public final class SeedPreview implements AutoCloseable {
         boolean changed = false;
         for (Tile tile; (tile = ready.poll()) != null;) {
             cache.put(tile.key, tile);
+            visibleTiles = null;
+            trimPending = true;
             running.remove(tile.key);
             changed |= wanted.contains(tile.key);
         }
-        if (cache.size() > 3072) {
+        if (trimPending && cache.size() > 3072) {
+            trimPending = false;
             var it = cache.keySet().iterator();
             while (it.hasNext() && cache.size() > 3072) if (!wanted.contains(it.next())) it.remove();
         }
         var sampler = source.getNow(null);
         if (sampler == null || failed.get()) return changed;
         long now = System.nanoTime();
-        if (view.sameView(planned) || now < nextPlan) return changed;
-        nextPlan = now + 40_000_000L;
-        planned = view;
+        // Build frustum candidates and their priority order outside Xaero's render lock.
+        // At most one plan is outstanding. Do not queue a task for every tile on every wheel event.
+        if (pendingPlan != null && pendingPlan.isDone()) {
+            Plan next = pendingPlan.join();
+            pendingPlan = null;
+            if (!next.keys.equals(wanted)) {
+                wanted = next.keys;
+                trimPending = true;
+                workers.getQueue().clear();
+                var parents = new ConcurrentHashMap<Key, Tile>();
+                var missing = new ArrayList<Key>();
+                for (Key key : next.order) {
+                    Tile hit = cache.get(key);
+                    if (hit != null) { parents.put(key, hit); changed = true; }
+                    else missing.add(key);
+                }
+                var cursor = new AtomicInteger();
+                for (int i = 0; i < Math.min(workers.getCorePoolSize(), missing.size()); i++) {
+                    workers.execute(() -> {
+                        while (wanted == next.keys && !failed.get() && !Thread.currentThread().isInterrupted()) {
+                            int index = cursor.getAndIncrement();
+                            if (index >= missing.size()) return;
+                            sample(sampler, missing.get(index), parents);
+                        }
+                    });
+                }
+            }
+        }
+        if (pendingPlan == null && !view.sameView(planned) && now >= nextPlan) {
+            nextPlan = now + 40_000_000L;
+            planned = view;
+            visibleTiles = null;
+            pendingPlan = CompletableFuture.supplyAsync(() -> plan(view));
+        }
+        return changed;
+    }
+
+    private static Plan plan(MapFootprint view) {
         long extent = Math.max(view.right - view.left, view.bottom - view.top);
         // Resolve roughly one climate point per final surface texel. A coarse pass fills
         // newly exposed areas first, independently of the final sampling resolution.
@@ -112,18 +155,7 @@ public final class SeedPreview implements AutoCloseable {
                 }
         }
         plan.sort(Comparator.comparingInt(Key::stride).reversed().thenComparingDouble(key -> key.distance(view)));
-        var next = Set.copyOf(plan);
-        if (next.equals(wanted)) return changed;
-        wanted = next;
-        workers.getQueue().clear();
-        // Parents finish ahead of children. Share only immutable tiles inside this plan.
-        var parents = new ConcurrentHashMap<Key, Tile>();
-        for (Key key : plan) {
-            Tile hit = cache.get(key);
-            if (hit != null) { parents.put(key, hit); changed = true; continue; }
-            workers.execute(() -> sample(sampler, key, parents));
-        }
-        return changed;
+        return new Plan(plan, Set.copyOf(plan));
     }
 
     private void sample(Sampler sampler, Key key, ConcurrentHashMap<Key, Tile> parents) {
@@ -157,6 +189,7 @@ public final class SeedPreview implements AutoCloseable {
     public boolean empty() { return cache.isEmpty(); }
 
     public List<Tile> snapshot() {
+        if (visibleTiles != null) return visibleTiles;
         var tiles = new ArrayList<Tile>();
         if (planned == null) return tiles;
         // Retain overlapping samples from the old zoom until the new level actually arrives.
@@ -165,7 +198,7 @@ public final class SeedPreview implements AutoCloseable {
             if (planned.visible(k.x, k.z, k.span())) tiles.add(tile);
         }
         tiles.sort(Comparator.comparingInt(tile -> tile.key.stride));
-        return tiles;
+        return visibleTiles = List.copyOf(tiles);
     }
 
     // Resolve each missing cell once, preferring the finest available sample.
@@ -198,6 +231,11 @@ public final class SeedPreview implements AutoCloseable {
                     rgba[4 * dst + 3] = -1;
                 }
         }
+        // Continental scales undersample biomes. Filter across tile seams, but never
+        // include or overwrite real terrain, unfilled cells or the world border.
+        if (step >= 512 && !predictions.isEmpty()) {
+            smoothOverview(predictions, width, depth, rgba, heights, step >= 4096 ? 3 : 1, obsolete);
+        }
         if (step < 4 && !predictions.isEmpty()) interpolate(predictions, left, top, step, width, depth, rgba, heights, steps, obsolete);
         if (crowns != null) {
             long seed = tiles.get(0).seed;
@@ -220,6 +258,42 @@ public final class SeedPreview implements AutoCloseable {
         }
         if (!predictions.isEmpty() && predictions.cardinality() < width * depth) blendEdges(predictions, width, depth, step, rgba, heights, steps, obsolete);
         return predictions;
+    }
+
+    private static void smoothOverview(BitSet predicted, int width, int depth, byte[] rgba, int[] heights,
+                                       int passes, AtomicBoolean obsolete) {
+        // In-place separable binomial filter. Keep the unfiltered previous sample.
+        for (int axis = 0; axis < passes * 2; axis++) {
+            int stride = (axis & 1) == 0 ? 1 : width;
+            int count = (axis & 1) == 0 ? width : depth;
+            int lines = (axis & 1) == 0 ? depth : width;
+            for (int line = 0; line < lines; line++) {
+                if (obsolete.get()) throw new CancellationException();
+                int i = stride == 1 ? line * width : line;
+                int r = 0, g = 0, b = 0, h = 0;
+                boolean previous = false;
+                for (int j = 0; j < count; j++, i += stride) {
+                    if (!predicted.get(i)) {
+                        previous = false;
+                        continue;
+                    }
+                    int src = i * 4, next = src + stride * 4;
+                    int red = rgba[src] & 255, green = rgba[src + 1] & 255, blue = rgba[src + 2] & 255;
+                    int height = heights[i];
+                    if (previous && j + 1 < count && predicted.get(i + stride)) {
+                        rgba[src] = (byte) ((r + 2 * red + (rgba[next] & 255) + 2) >> 2);
+                        rgba[src + 1] = (byte) ((g + 2 * green + (rgba[next + 1] & 255) + 2) >> 2);
+                        rgba[src + 2] = (byte) ((b + 2 * blue + (rgba[next + 2] & 255) + 2) >> 2);
+                        heights[i] = (h + 2 * height + heights[i + stride] + 2) >> 2;
+                    }
+                    r = red;
+                    g = green;
+                    b = blue;
+                    h = height;
+                    previous = true;
+                }
+            }
+        }
     }
 
     // Climate points live on a four-block lattice. Resolve intermediate cells along
@@ -322,6 +396,8 @@ public final class SeedPreview implements AutoCloseable {
 
     public void pause() {
         planned = null;
+        pendingPlan = null;
+        visibleTiles = null;
         wanted = Set.of();
         workers.getQueue().clear();
     }

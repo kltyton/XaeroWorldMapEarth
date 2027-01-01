@@ -6,15 +6,25 @@ It turns your flat map into 3D terrain using Minecraft's block models and your c
 
 ![The isometric world map with Earth Shaders enabled](https://raw.githubusercontent.com/kltyton/XaeroWorldMapEarth/b5a71d3e39ed74b1ef4a3f1adfa527835d2dcf56/publishing/curseforge/gallery/screenshots/07-shader-isometric.jpg)
 
-## New in 0.1.5
+## New in 0.1.6
+
+Right-click the 3D map and turn on **Miniature focus** to keep the center of a village sharp while nearby trees and distant roofs fall out of focus. Turn on **Live entities** to watch villagers walk to work. Both options start off. With live entities enabled, your single-player world keeps running while you browse the map. Multiplayer radar permissions still apply.
+
+![A village seen with Miniature focus](https://raw.githubusercontent.com/kltyton/XaeroWorldMapEarth/v0.1.6/publishing/curseforge/gallery/screenshots/12-village-focus.png)
+
+With Earth Shaders enabled, hills cast longer shadows as the sun sets. Earth lights distant slopes and water according to the time and weather. Detailed terrain uses your selected Iris or Oculus pack.
+
+![The world map in late afternoon](https://raw.githubusercontent.com/kltyton/XaeroWorldMapEarth/v0.1.6/publishing/curseforge/gallery/screenshots/13-overview-sunset.png)
+
+## Whole-world view
 
 Zoom out to see coastlines, mountains and forests beyond the area you have explored. In single-player, Earth reads existing terrain from your save in the background. Where no terrain has been saved, it can estimate the landscape from the local Overworld seed. This preview never generates chunks or supplies navigation data. On multiplayer servers, the map stays within the data available to your client.
 
-![A whole-world overview with terrain estimated from the local seed](https://raw.githubusercontent.com/kltyton/XaeroWorldMapEarth/v0.1.5/publishing/curseforge/gallery/screenshots/10-world-overview.png)
+![A whole-world overview with terrain estimated from the local seed](https://raw.githubusercontent.com/kltyton/XaeroWorldMapEarth/v0.1.6/publishing/curseforge/gallery/screenshots/10-world-overview.png)
 
 The map adjusts detail as you zoom. Nearby terrain takes priority, and the preview blends into the edges of saved areas. Earth Shaders prepares terrain programs when you select a pack. Detailed terrain uses the pack, while the distant preview uses simpler lighting that follows the time of day and weather.
 
-![Forest and river with Earth Shaders enabled](https://raw.githubusercontent.com/kltyton/XaeroWorldMapEarth/v0.1.5/publishing/curseforge/gallery/screenshots/11-shader-forest.png)
+![Forest and river with Earth Shaders enabled](https://raw.githubusercontent.com/kltyton/XaeroWorldMapEarth/v0.1.6/publishing/curseforge/gallery/screenshots/11-shader-forest.png)
 
 Both background reading and seed previews are on by default. Set `automaticSavedTerrain` or `seedTerrainPreview` to `false` in the client configuration to turn either one off.
 
@@ -38,7 +48,7 @@ With Iris or Oculus installed, the shader selection screen adds an **Earth Shade
 
 With [Xaero's Minimap](https://www.curseforge.com/minecraft/mc-mods/xaeros-minimap), the HUD can show the same 3D terrain. Its zoom is independent, and its pitch follows the world map. With north lock enabled, its yaw also follows the world map. With north lock disabled, it follows the player's heading.
 
-![In-world navigation line and the 3D minimap HUD](https://raw.githubusercontent.com/kltyton/XaeroWorldMapEarth/b5a71d3e39ed74b1ef4a3f1adfa527835d2dcf56/publishing/curseforge/gallery/screenshots/08-hud-minimap-navigation.jpg)
+![In-world navigation line and the 3D minimap HUD](https://raw.githubusercontent.com/kltyton/XaeroWorldMapEarth/v0.1.6/publishing/curseforge/gallery/screenshots/14-shader-route.png)
 
 ### Navigation and auto-navigation
 
@@ -80,7 +90,7 @@ Earth uses Xaero's existing waypoints, world and dimension selection, and cave l
 
 ## Installation
 
-Install the file for your Minecraft version and loader on the client. Install [Xaero's World Map](https://www.curseforge.com/minecraft/mc-mods/xaeros-world-map) and [XaeroLib](https://www.curseforge.com/minecraft/mc-mods/xaerolib), plus [Fabric API](https://www.curseforge.com/minecraft/mc-mods/fabric-api) for Fabric. Version 0.1.5 bundles KltytonUI 1.3.2.4 and its NeonJS runtime.
+Install the file for your Minecraft version and loader on the client. Install [Xaero's World Map](https://www.curseforge.com/minecraft/mc-mods/xaeros-world-map) and [XaeroLib](https://www.curseforge.com/minecraft/mc-mods/xaerolib), plus [Fabric API](https://www.curseforge.com/minecraft/mc-mods/fabric-api) for Fabric. Version 0.1.6 bundles KltytonUI 1.3.2.4 and its NeonJS runtime.
 
 | Minecraft | Loaders | Java |
 | --- | --- | --- |
